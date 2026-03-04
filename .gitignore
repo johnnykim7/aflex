@@ -1,0 +1,23 @@
+cat > .gitignore << 'EOF'
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# logs
+*.log
+
+# node
+node_modules/
+
+# build
+dist/
+build/
+
+# env
+.env
+EOF
