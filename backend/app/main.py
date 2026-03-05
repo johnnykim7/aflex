@@ -1,14 +1,23 @@
 from fastapi import FastAPI, UploadFile, File
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import shutil
 import sqlite3
 
-app = FastAPI(title="AFLIX Demo API", version="0.1.0")
-
 VIDEO_DIR = Path("data/videos")
 DB_PATH = Path("data/aflix.db")
+FRONTEND_INDEX = Path("frontend/index.html")
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+# Serve uploaded videos via HTTP
+app = FastAPI(title="AFLIX Demo API", version="0.1.0")
+app.mount("/media", StaticFiles(directory="data"), name="media")
+
+@app.get("/", include_in_schema=False)
+def home():
+    # Serve the minimal frontend (single-file UI)
+    return FileResponse(FRONTEND_INDEX)
 
 
 def get_conn():
@@ -70,7 +79,8 @@ def upload_video(file: UploadFile = File(...)):
 
     return {
         "id": video_id,
-        "filename": file.filename
+        "filename": file.filename,
+        "url": f"/media/videos/{file.filename}"
     }
 
 @app.get("/api/videos")
@@ -79,7 +89,7 @@ def list_videos():
     conn = get_conn()
     cur = conn.cursor()
 
-    cur.execute("SELECT id, filename, created_at FROM videos ORDER BY id DESC")
+    cur.execute("SELECT id, filename, path, created_at FROM videos ORDER BY id DESC")
 
     rows = cur.fetchall()
 
@@ -90,6 +100,7 @@ def list_videos():
             "id": row["id"],
             "filename": row["filename"],
             "created_at": row["created_at"],
+            "url": f"/media/videos/{row['filename']}"
         }
         for row in rows
     ]
