@@ -193,7 +193,7 @@
       </div>
 
       <div class="playerWrap">
-        <video id="player" controls playsinline></video>
+        <video id="player" controls playsinline poster="/media/thumbs/default.jpg"></video>
       </div>
 
       <div class="actions">
@@ -243,19 +243,37 @@
       sub.textContent = "목록 페이지에서 영상을 선택해주세요.";
       player.removeAttribute("src");
       player.load();
+      player.poster = "/media/thumbs/default.jpg";
       setControlsEnabled(false);
     }
 
     function setLoadedState(filename) {
       const src = `/media/videos/${encodeURIComponent(filename)}`;
+
+      // thumbnail (same basename as video, .jpg)
+      const base = filename.replace(/\.[^./\\]+$/, "");
+      const thumb = `/media/thumbs/${encodeURIComponent(base)}.jpg`;
+
       player.src = src;
+      player.poster = thumb;
       title.textContent = filename;
       sub.textContent = src;
       setControlsEnabled(true);
 
+      // If the thumbnail is missing, fall back to default poster.
+      const probe = new Image();
+      probe.onload = () => {
+        // keep thumb
+      };
+      probe.onerror = () => {
+        player.poster = "/media/thumbs/default.jpg";
+      };
+      probe.src = thumb;
+
       player.onerror = () => {
         title.textContent = "영상 로드 실패";
         sub.textContent = `파일을 찾을 수 없습니다: ${filename}`;
+        player.poster = "/media/thumbs/default.jpg";
         setControlsEnabled(false);
       };
     }
