@@ -6,61 +6,108 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>AFLIX Demo</title>
     <style>
+        :root {
+            --bg0: #0b0b0b;
+            --bg1: #141414;
+            --card: #1c1c1c;
+            --text: #f5f5f5;
+            --muted: #9a9a9a;
+            --accent: #e50914;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: system-ui, -apple-system, sans-serif;
-            margin: 24px;
+            margin: 0;
+            background: linear-gradient(180deg, var(--bg0), var(--bg1));
+            color: var(--text);
+            padding: 24px;
+        }
+
+        h1 {
+            font-size: 28px;
+            margin-bottom: 4px;
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.1);
+            font-size: 12px;
+        }
+
+        .muted {
+            color: var(--muted);
+            font-size: 14px;
         }
 
         .row {
             display: flex;
-            gap: 16px;
+            gap: 20px;
             flex-wrap: wrap;
+            margin-top: 20px;
         }
 
         .card {
-            border: 1px solid #ddd;
-            border-radius: 10px;
+            background: var(--card);
+            border-radius: 12px;
             padding: 16px;
+            flex: 1;
+            min-width: 320px;
+            border: 1px solid rgba(255,255,255,0.08);
         }
 
         button {
             cursor: pointer;
             padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+        }
+
+        input[type="file"] {
+            color: white;
         }
 
         ul {
-            padding-left: 18px;
+            padding-left: 0;
+            list-style: none;
+            margin-top: 16px;
         }
 
-        li {
-            cursor: pointer;
-            margin: 6px 0;
-        }
-
-        li:hover {
-            text-decoration: underline;
-        }
-
-        video {
-            width: 100%;
-            max-width: 900px;
-            background: #000;
+        .videoItem {
+            background: #202020;
             border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.06);
+            transition: transform 0.12s ease, background 0.12s ease;
         }
 
-        .muted {
-            color: #666;
+        .videoItem:hover {
+            background: #262626;
+            transform: translateY(-2px);
+        }
+
+        .videoTitle {
+            font-weight: 600;
             font-size: 14px;
         }
 
-        .pill {
-            display: inline-block;
-            padding: 2px 8px;
-            border-radius: 999px;
-            background: #f2f2f2;
+        .videoMeta {
             font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
         }
-    </style>
+
+</style>
 </head>
 
 <body>
@@ -81,16 +128,10 @@
             <button id="refreshBtn">Refresh</button>
             <span id="listStatus" class="muted" style="margin-left:10px;"></span>
             <ul id="list"></ul>
-            <div class="muted">* 목록에서 영상 클릭하면 아래 플레이어로 재생</div>
+            <div class="muted">* 목록에서 영상 클릭하면 watch 페이지로 이동합니다.</div>
         </div>
     </div>
 
-    <div class="card" style="margin-top: 16px;">
-        <h3>Player</h3>
-        <div id="now" class="muted">선택된 영상: (없음)</div>
-        <div style="height:10px;"></div>
-        <video id="player" controls playsinline></video>
-    </div>
 
     <script>
         const $file = document.getElementById("file");
@@ -100,9 +141,6 @@
         const $refreshBtn = document.getElementById("refreshBtn");
         const $list = document.getElementById("list");
         const $listStatus = document.getElementById("listStatus");
-
-        const $player = document.getElementById("player");
-        const $now = document.getElementById("now");
 
         async function refreshList() {
             $listStatus.textContent = "loading...";
@@ -120,8 +158,21 @@
 
                 for (const v of items) {
                     const li = document.createElement("li");
-                    li.textContent = `${v.id}. ${v.filename}`;
+                    li.className = "videoItem";
+
+                    const title = document.createElement("div");
+                    title.className = "videoTitle";
+                    title.textContent = v.filename;
+
+                    const meta = document.createElement("div");
+                    meta.className = "videoMeta";
+                    meta.textContent = `Video #${v.id}`;
+
+                    li.appendChild(title);
+                    li.appendChild(meta);
+
                     li.onclick = () => playVideo(v);
+
                     $list.appendChild(li);
                 }
 
@@ -134,13 +185,9 @@
         }
 
         function playVideo(v) {
-            const url = v.url || (`/media/videos/${v.filename}`);
-            $now.textContent = `선택된 영상: ${v.filename} (${url})`;
-
-            // src 교체 후 강제로 로드/재생
-            $player.src = url;
-            $player.load();
-            $player.play().catch(() => { });
+            // watch 페이지로 이동 (모바일 친화)
+            const filename = encodeURIComponent(v.filename);
+            window.location.href = `/watch.html?file=${filename}`;
         }
 
         async function upload() {
@@ -172,7 +219,7 @@
 
                 await refreshList();
 
-                // 업로드 직후 자동 재생(원하면 주석 처리)
+                // 업로드 직후 watch 페이지로 이동
                 playVideo(out);
 
             } catch (e) {
