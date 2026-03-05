@@ -149,11 +149,55 @@
             padding: 10px;
         }
 
+.hero {
+    position: relative;
+    width: 100%;
+    height: 280px;
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 24px;
+    background: #000;
+    border: 1px solid rgba(255,255,255,0.08);
+}
+
+.hero img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.65;
+}
+
+.heroOverlay {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 24px;
+}
+
+.heroTitle {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+.heroMeta {
+    font-size: 14px;
+    color: var(--muted);
+}
+
 </style>
 </head>
 
 <body>
     <h1>AFLIX Demo <!--<span class="pill">upload + list + play</span>--></h1>
+    <div id="hero" class="hero" style="display:none;">
+        <img id="heroImg" src="/media/thumbs/default.jpg" />
+        <div class="heroOverlay">
+            <div id="heroTitle" class="heroTitle"></div>
+            <div id="heroMeta" class="heroMeta"></div>
+        </div>
+    </div>
+
     <!--<p class="muted">FastAPI: <code>/api/videos</code>, Static: <code>/media/videos/*</code></p>-->
 
     <div class="row">
@@ -171,6 +215,10 @@
         const $refreshBtn = document.getElementById("refreshBtn");
         const $grid = document.getElementById("grid");
         const $listStatus = document.getElementById("listStatus");
+        const $hero = document.getElementById("hero");
+        const $heroImg = document.getElementById("heroImg");
+        const $heroTitle = document.getElementById("heroTitle");
+        const $heroMeta = document.getElementById("heroMeta");
 
         async function refreshList() {
             $listStatus.textContent = "loading...";
@@ -184,6 +232,22 @@
                     $grid.innerHTML = "<div class='muted'>업로드된 영상이 없습니다.</div>";
                     $listStatus.textContent = "";
                     return;
+                }
+
+                // hero banner (first video)
+                const heroVideo = items[0];
+                if (heroVideo) {
+                    const base = heroVideo.filename.replace(/\.[^.]+$/, "");
+                    const heroThumb = base
+                        ? `/media/thumbs/${encodeURIComponent(base)}.jpg`
+                        : `/media/thumbs/default.jpg`;
+
+                    $heroImg.src = heroThumb;
+                    $heroTitle.textContent = heroVideo.filename;
+                    $heroMeta.textContent = `Video #${heroVideo.id}`;
+
+                    $hero.onclick = () => playVideo(heroVideo);
+                    $hero.style.display = "block";
                 }
 
                 for (const v of items) {
