@@ -4,18 +4,30 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import shutil
 import sqlite3
+import os
+import subprocess
 
-VIDEO_DIR = Path("data/videos")
-DB_PATH = Path("data/aflix.db")
-FRONTEND_INDEX = Path("frontend/index.html")
-FRONTEND_DIR = Path("frontend")
+# Resolve paths relative to the repo root (so it works no matter where uvicorn is launched from)
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+VIDEO_DIR = BASE_DIR / "data" / "videos"
+THUMB_DIR = BASE_DIR / "data" / "thumbs"
+DB_PATH = BASE_DIR / "data" / "aflix.db"
+
+# ffmpeg is optional (used for thumbnail generation). If it's not installed,
+# uploads should still succeed.
+FFMPEG_BIN = shutil.which("ffmpeg")
+
+FRONTEND_DIR = BASE_DIR / "frontend"
+FRONTEND_INDEX = FRONTEND_DIR / "index.html"
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+THUMB_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 # Serve uploaded videos via HTTP
 app = FastAPI(title="AFLIX Demo API", version="0.1.0")
-app.mount("/media", StaticFiles(directory="data"), name="media")
-app.mount("/frontend", StaticFiles(directory="frontend"), name="frontend")
+app.mount("/media", StaticFiles(directory=str(BASE_DIR / "data")), name="media")
+app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
 @app.get("/", include_in_schema=False)
 def home():
@@ -76,6 +88,42 @@ def upload_video(file: UploadFile = File(...)):
     with open(filepath, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
+    # Generate thumbnail using ffmpeg (1 second frame). If ffmpeg is missing,
+    # skip thumbnail generation without failing the upload.
+    thumb_path = THUMB_DIR / f"{Path(file.filename).stem}.jpg"
+    thumb_generated = False
+
+    if not FFMPEG_BIN:
+        # Log once per process; simple guard via env var
+        if not os.environ.get("AFLIX_FFMPEG_MISSING_LOGGED"):
+            print("[thumb] ffmpeg not found in PATH; thumbnails will be skipped")
+            os.environ["AFLIX_FFMPEG_MISSING_LOGGED"] = "1"
+    else:
+        try:
+            res = subprocess.run(
+                [
+                    FFMPEG_BIN,
+                    "-y",
+                    "-i",
+                    str(filepath),
+                    "-ss",
+                    "00:00:01",
+                    "-vframes",
+                    "1",
+                    str(thumb_path),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            if res.returncode != 0:
+                # Don't fail the upload, but log why thumbnail generation failed
+                print(f"[thumb] ffmpeg failed (rc={res.returncode}) for {filepath}: {res.stderr}")
+            else:
+                thumb_generated = thumb_path.exists()
+        except Exception as e:
+            print(f"[thumb] thumbnail generation error for {filepath}: {e}")
+
     conn = get_conn()
     cur = conn.cursor()
 
@@ -94,6 +142,8 @@ def upload_video(file: UploadFile = File(...)):
         "id": video_id,
         "filename": file.filename,
         "url": f"/media/videos/{file.filename}",
+        # Only return thumbnail URL if we actually have a file
+        "thumbnail": (f"/media/thumbs/{Path(file.filename).stem}.jpg" if thumb_generated else None),
     }
 
 @app.get("/api/videos")
@@ -114,6 +164,11 @@ def list_videos():
             "filename": row["filename"],
             "created_at": row["created_at"],
             "url": f"/media/videos/{row['filename']}",
+            "thumbnail": (
+                f"/media/thumbs/{Path(row['filename']).stem}.jpg"
+                if (THUMB_DIR / f"{Path(row['filename']).stem}.jpg").exists()
+                else None
+            ),
         }
         for row in rows
     ]
