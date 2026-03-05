@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AFLIX Demo</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 24px;
+        }
+
+        .row {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 8px 12px;
+        }
+
+        ul {
+            padding-left: 18px;
+        }
+
+        li {
+            cursor: pointer;
+            margin: 6px 0;
+        }
+
+        li:hover {
+            text-decoration: underline;
+        }
+
+        video {
+            width: 100%;
+            max-width: 900px;
+            background: #000;
+            border-radius: 10px;
+        }
+
+        .muted {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #f2f2f2;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>AFLIX Demo <span class="pill">upload + list + play</span></h1>
+    <p class="muted">FastAPI: <code>/api/videos</code>, Static: <code>/media/videos/*</code></p>
+
+    <div class="row">
+        <div class="card" style="min-width:320px; flex: 1;">
+            <h3>업로드</h3>
+            <input id="file" type="file" accept="video/*" />
+            <div style="height:10px;"></div>
+            <button id="uploadBtn">Upload</button>
+            <span id="uploadStatus" class="muted" style="margin-left:10px;"></span>
+        </div>
+
+        <div class="card" style="min-width:320px; flex: 1;">
+            <h3>영상 목록</h3>
+            <button id="refreshBtn">Refresh</button>
+            <span id="listStatus" class="muted" style="margin-left:10px;"></span>
+            <ul id="list"></ul>
+            <div class="muted">* 목록에서 영상 클릭하면 아래 플레이어로 재생</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+        <h3>Player</h3>
+        <div id="now" class="muted">선택된 영상: (없음)</div>
+        <div style="height:10px;"></div>
+        <video id="player" controls playsinline></video>
+    </div>
+
+    <script>
+        const $file = document.getElementById("file");
+        const $uploadBtn = document.getElementById("uploadBtn");
+        const $uploadStatus = document.getElementById("uploadStatus");
+
+        const $refreshBtn = document.getElementById("refreshBtn");
+        const $list = document.getElementById("list");
+        const $listStatus = document.getElementById("listStatus");
+
+        const $player = document.getElementById("player");
+        const $now = document.getElementById("now");
+
+        async function refreshList() {
+            $listStatus.textContent = "loading...";
+            $list.innerHTML = "";
+
+            try {
+                const res = await fetch("/api/videos");
+                const items = await res.json();
+
+                if (!Array.isArray(items) || items.length === 0) {
+                    $list.innerHTML = "<li class='muted' style='cursor:default;'>업로드된 영상이 없습니다.</li>";
+                    $listStatus.textContent = "";
+                    return;
+                }
+
+                for (const v of items) {
+                    const li = document.createElement("li");
+                    li.textContent = `${v.id}. ${v.filename}`;
+                    li.onclick = () => playVideo(v);
+                    $list.appendChild(li);
+                }
+
+                $listStatus.textContent = `${items.length}개`;
+            } catch (e) {
+                console.error(e);
+                $listStatus.textContent = "failed";
+                $list.innerHTML = "<li class='muted' style='cursor:default;'>목록 조회 실패</li>";
+            }
+        }
+
+        function playVideo(v) {
+            const url = v.url || (`/media/videos/${v.filename}`);
+            $now.textContent = `선택된 영상: ${v.filename} (${url})`;
+
+            // src 교체 후 강제로 로드/재생
+            $player.src = url;
+            $player.load();
+            $player.play().catch(() => { });
+        }
+
+        async function upload() {
+            const f = $file.files?.[0];
+            if (!f) {
+                alert("업로드할 영상 파일을 선택해줘.");
+                return;
+            }
+
+            $uploadStatus.textContent = "uploading...";
+            $uploadBtn.disabled = true;
+
+            try {
+                const fd = new FormData();
+                fd.append("file", f);
+
+                const res = await fetch("/api/videos", {
+                    method: "POST",
+                    body: fd
+                });
+
+                if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`Upload failed: ${res.status} ${txt}`);
+                }
+
+                const out = await res.json();
+                $uploadStatus.textContent = "done";
+
+                await refreshList();
+
+                // 업로드 직후 자동 재생(원하면 주석 처리)
+                playVideo(out);
+
+            } catch (e) {
+                console.error(e);
+                $uploadStatus.textContent = "failed";
+                alert("업로드 실패: 콘솔 로그 확인");
+            } finally {
+                $uploadBtn.disabled = false;
+            }
+        }
+
+        $uploadBtn.addEventListener("click", upload);
+        $refreshBtn.addEventListener("click", refreshList);
+
+        // 페이지 열리면 바로 목록 로드
+        refreshList();
+    </script>
+</body>
+
+</html>
