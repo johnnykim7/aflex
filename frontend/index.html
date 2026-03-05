@@ -195,6 +195,7 @@
     height: 100%;
     object-fit: cover;
     opacity: 0.65;
+    transition: transform 0.25s ease, opacity 0.25s ease;
 }
 
 .heroOverlay {
@@ -202,6 +203,20 @@
     left: 0;
     bottom: 0;
     padding: 24px;
+}
+
+.hero:hover img {
+    transform: scale(1.05);
+    opacity: 0.85;
+}
+
+.hero:hover .heroPlayBtn {
+    background: #e50914;
+    transform: scale(1.05);
+}
+
+.heroPlayBtn {
+    transition: transform 0.18s ease, background 0.18s ease;
 }
 
 .heroTitle {
