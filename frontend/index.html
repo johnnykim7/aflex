@@ -107,58 +107,89 @@
             margin-top: 4px;
         }
 
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+
+        .videoCard {
+            background: #202020;
+            border-radius: 10px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.06);
+            transition: transform 0.12s ease, background 0.12s ease;
+        }
+
+        .videoCard:hover {
+            transform: translateY(-3px);
+            background: #262626;
+        }
+
+        .thumb {
+            width: 100%;
+            height: 120px;
+            background: #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #888;
+            font-size: 12px;
+        }
+
+        .videoInfo {
+            padding: 10px;
+        }
+
 </style>
 </head>
 
 <body>
-    <h1>AFLIX Demo <span class="pill">upload + list + play</span></h1>
-    <p class="muted">FastAPI: <code>/api/videos</code>, Static: <code>/media/videos/*</code></p>
+    <h1>AFLIX Demo <!--<span class="pill">upload + list + play</span>--></h1>
+    <!--<p class="muted">FastAPI: <code>/api/videos</code>, Static: <code>/media/videos/*</code></p>-->
 
     <div class="row">
-        <div class="card" style="min-width:320px; flex: 1;">
-            <h3>업로드</h3>
-            <input id="file" type="file" accept="video/*" />
-            <div style="height:10px;"></div>
-            <button id="uploadBtn">Upload</button>
-            <span id="uploadStatus" class="muted" style="margin-left:10px;"></span>
-        </div>
-
         <div class="card" style="min-width:320px; flex: 1;">
             <h3>영상 목록</h3>
             <button id="refreshBtn">Refresh</button>
             <span id="listStatus" class="muted" style="margin-left:10px;"></span>
-            <ul id="list"></ul>
+            <div id="grid" class="grid"></div>
             <div class="muted">* 목록에서 영상 클릭하면 watch 페이지로 이동합니다.</div>
         </div>
     </div>
 
 
     <script>
-        const $file = document.getElementById("file");
-        const $uploadBtn = document.getElementById("uploadBtn");
-        const $uploadStatus = document.getElementById("uploadStatus");
-
         const $refreshBtn = document.getElementById("refreshBtn");
-        const $list = document.getElementById("list");
+        const $grid = document.getElementById("grid");
         const $listStatus = document.getElementById("listStatus");
 
         async function refreshList() {
             $listStatus.textContent = "loading...";
-            $list.innerHTML = "";
+            $grid.innerHTML = "";
 
             try {
                 const res = await fetch("/api/videos");
                 const items = await res.json();
 
                 if (!Array.isArray(items) || items.length === 0) {
-                    $list.innerHTML = "<li class='muted' style='cursor:default;'>업로드된 영상이 없습니다.</li>";
+                    $grid.innerHTML = "<div class='muted'>업로드된 영상이 없습니다.</div>";
                     $listStatus.textContent = "";
                     return;
                 }
 
                 for (const v of items) {
-                    const li = document.createElement("li");
-                    li.className = "videoItem";
+                    const card = document.createElement("div");
+                    card.className = "videoCard";
+
+                    const thumb = document.createElement("div");
+                    thumb.className = "thumb";
+                    thumb.textContent = "VIDEO";
+
+                    const info = document.createElement("div");
+                    info.className = "videoInfo";
 
                     const title = document.createElement("div");
                     title.className = "videoTitle";
@@ -168,19 +199,22 @@
                     meta.className = "videoMeta";
                     meta.textContent = `Video #${v.id}`;
 
-                    li.appendChild(title);
-                    li.appendChild(meta);
+                    info.appendChild(title);
+                    info.appendChild(meta);
 
-                    li.onclick = () => playVideo(v);
+                    card.appendChild(thumb);
+                    card.appendChild(info);
 
-                    $list.appendChild(li);
+                    card.onclick = () => playVideo(v);
+
+                    $grid.appendChild(card);
                 }
 
                 $listStatus.textContent = `${items.length}개`;
             } catch (e) {
                 console.error(e);
                 $listStatus.textContent = "failed";
-                $list.innerHTML = "<li class='muted' style='cursor:default;'>목록 조회 실패</li>";
+                $grid.innerHTML = "<div class='muted'>목록 조회 실패</div>";
             }
         }
 
@@ -190,48 +224,6 @@
             window.location.href = `/watch.html?file=${filename}`;
         }
 
-        async function upload() {
-            const f = $file.files?.[0];
-            if (!f) {
-                alert("업로드할 영상 파일을 선택해줘.");
-                return;
-            }
-
-            $uploadStatus.textContent = "uploading...";
-            $uploadBtn.disabled = true;
-
-            try {
-                const fd = new FormData();
-                fd.append("file", f);
-
-                const res = await fetch("/api/videos", {
-                    method: "POST",
-                    body: fd
-                });
-
-                if (!res.ok) {
-                    const txt = await res.text();
-                    throw new Error(`Upload failed: ${res.status} ${txt}`);
-                }
-
-                const out = await res.json();
-                $uploadStatus.textContent = "done";
-
-                await refreshList();
-
-                // 업로드 직후 watch 페이지로 이동
-                playVideo(out);
-
-            } catch (e) {
-                console.error(e);
-                $uploadStatus.textContent = "failed";
-                alert("업로드 실패: 콘솔 로그 확인");
-            } finally {
-                $uploadBtn.disabled = false;
-            }
-        }
-
-        $uploadBtn.addEventListener("click", upload);
         $refreshBtn.addEventListener("click", refreshList);
 
         // 페이지 열리면 바로 목록 로드
