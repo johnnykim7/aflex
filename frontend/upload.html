@@ -1,0 +1,180 @@
+
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AFLIX Upload</title>
+<style>
+body {
+    margin:0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background:#0f0f0f;
+    color:#e6e6e6;
+}
+
+header{
+    padding:20px 28px;
+    border-bottom:1px solid rgba(255,255,255,0.08);
+    font-size:22px;
+    font-weight:600;
+}
+
+.container{
+    padding:24px 28px;
+    max-width:900px;
+}
+
+.card{
+    background:#1a1a1a;
+    border-radius:10px;
+    padding:20px;
+    margin-bottom:20px;
+}
+
+button{
+    background:#e50914;
+    border:none;
+    padding:10px 16px;
+    border-radius:6px;
+    color:white;
+    cursor:pointer;
+    font-weight:600;
+}
+
+button:hover{
+    opacity:0.9;
+}
+
+.videoItem{
+    padding:10px 0;
+    border-bottom:1px solid rgba(255,255,255,0.06);
+    cursor:pointer;
+}
+
+.videoItem:hover{
+    color:#fff;
+}
+
+.muted{
+    color:#888;
+    font-size:13px;
+}
+</style>
+</head>
+
+<body>
+
+<header>AFLIX Upload</header>
+
+<div class="container">
+
+<div class="card">
+<h3>영상 업로드</h3>
+<input id="file" type="file" accept="video/*" />
+<div style="height:12px"></div>
+<button id="uploadBtn">Upload</button>
+<span id="status" class="muted" style="margin-left:10px"></span>
+</div>
+
+<div class="card">
+<h3>업로드된 영상</h3>
+<button id="refreshBtn">Refresh</button>
+<span id="listStatus" class="muted" style="margin-left:10px"></span>
+<div id="list"></div>
+</div>
+
+</div>
+
+<script>
+
+const $file = document.getElementById("file");
+const $uploadBtn = document.getElementById("uploadBtn");
+const $status = document.getElementById("status");
+const $refreshBtn = document.getElementById("refreshBtn");
+const $list = document.getElementById("list");
+const $listStatus = document.getElementById("listStatus");
+
+async function upload(){
+
+    const file = $file.files[0];
+
+    if(!file){
+        $status.textContent = "파일을 선택하세요";
+        return;
+    }
+
+    const form = new FormData();
+    form.append("file", file);
+
+    $status.textContent = "uploading...";
+
+    try{
+
+        const res = await fetch("/api/videos",{
+            method:"POST",
+            body:form
+        });
+
+        if(!res.ok){
+            throw new Error("upload failed");
+        }
+
+        $status.textContent = "upload complete";
+        $file.value = "";
+
+        refreshList();
+
+    }catch(err){
+        console.error(err);
+        $status.textContent = "upload error";
+    }
+}
+
+async function refreshList(){
+
+    $list.innerHTML = "";
+    $listStatus.textContent = "loading...";
+
+    try{
+
+        const res = await fetch("/api/videos");
+        const items = await res.json();
+
+        if(!Array.isArray(items) || items.length === 0){
+            $list.innerHTML = "<div class='muted'>영상이 없습니다</div>";
+            $listStatus.textContent = "";
+            return;
+        }
+
+        for(const v of items){
+
+            const row = document.createElement("div");
+            row.className = "videoItem";
+            row.textContent = v.filename;
+
+            row.onclick = () => {
+                location.href = `/frontend/watch.html?file=${encodeURIComponent(v.filename)}`;
+            };
+
+            $list.appendChild(row);
+        }
+
+        $listStatus.textContent = `${items.length}개`;
+
+    }catch(e){
+        console.error(e);
+        $listStatus.textContent = "error";
+    }
+}
+
+$uploadBtn.onclick = upload;
+$refreshBtn.onclick = refreshList;
+
+refreshList();
+
+</script>
+
+</body>
+</html>
