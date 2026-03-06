@@ -279,6 +279,51 @@ nav a:hover{opacity:1}
   background:#111;
 }
 
+.cardOverlay{
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:flex-end;
+  justify-content:flex-start;
+  padding:12px;
+  background:linear-gradient(180deg, rgba(0,0,0,0.02) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.72) 100%);
+  opacity:0;
+  transition:opacity .2s ease;
+  pointer-events:none;
+}
+
+.card:hover .cardOverlay,
+.card:focus-within .cardOverlay{
+  opacity:1;
+}
+
+.overlayActions{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  pointer-events:auto;
+}
+
+.overlayBtn{
+  border:none;
+  border-radius:999px;
+  padding:8px 12px;
+  font-size:12px;
+  font-weight:800;
+  cursor:pointer;
+}
+
+.overlayBtn.play{
+  background:#fff;
+  color:#000;
+}
+
+.overlayBtn.info{
+  background:rgba(255,255,255,.16);
+  color:#fff;
+  border:1px solid rgba(255,255,255,.18);
+}
+
 .thumbWrap img,
 .thumbWrap video{
   width:100%;
@@ -521,6 +566,12 @@ function createCard(video){
     <div class="thumbWrap">
       <img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
       ${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}
+      <div class="cardOverlay">
+        <div class="overlayActions">
+          <button class="overlayBtn play" type="button">▶ Play</button>
+          <button class="overlayBtn info" type="button">ℹ Info</button>
+        </div>
+      </div>
     </div>
     <div class="cardBody">
       <div class="cardName">${video.filename}</div>
@@ -529,8 +580,31 @@ function createCard(video){
   `;
 
   const wrap = card.querySelector(".thumbWrap");
-  const initialThumb = `<img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}`;
+  const playBtn = card.querySelector(".overlayBtn.play");
+  const infoBtn = card.querySelector(".overlayBtn.info");
+  const initialThumb = `<img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}<div class="cardOverlay"><div class="overlayActions"><button class="overlayBtn play" type="button">▶ Play</button><button class="overlayBtn info" type="button">ℹ Info</button></div></div>`;
   let previewVideo = null;
+
+  playBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playVideo(video);
+  });
+
+  infoBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    heroImg.src = getThumbnail(video);
+    heroTitle.textContent = video.filename;
+    heroMeta.textContent = `${formatCategoryLabel(String(video.category || "").toLowerCase())} · Video #${video.id}${durationText ? ` · ${durationText}` : ""}`;
+    hero.onclick = () => playVideo(video);
+    heroPlayBtn.onclick = (evt) => {
+      evt.stopPropagation();
+      playVideo(video);
+    };
+    hero.style.display = "block";
+    hero.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   wrap.addEventListener("mouseenter",()=>{
     if (previewVideo) return;
