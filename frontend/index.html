@@ -146,8 +146,28 @@
             display: block;
         }
 
-        .videoInfo {
-            padding: 10px;
+        .durationBadge {
+            position: absolute;
+            right: 10px;
+            bottom: 10px;
+            padding: 4px 8px;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.7);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+
+        .heroDurationBadge {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 3px 8px;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.55);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
         }
 
 .thumbOverlay {
@@ -297,6 +317,24 @@
         const $heroMeta = document.getElementById("heroMeta");
         const $heroPlayBtn = document.getElementById("heroPlayBtn");
 
+        function formatDuration(seconds) {
+            const s = Number(seconds);
+            if (!Number.isFinite(s) || s <= 0) return "";
+            const total = Math.floor(s);
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const sec = total % 60;
+            const mm = String(m).padStart(2, "0");
+            const ss = String(sec).padStart(2, "0");
+            return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+        }
+
+        function getDurationText(v) {
+            // 기대 필드: v.duration_seconds 또는 v.duration (seconds)
+            const dur = (v && (v.duration_seconds ?? v.duration ?? v.durationSec ?? v.duration_sec));
+            return formatDuration(dur);
+        }
+
         async function refreshList() {
             $listStatus.textContent = "loading...";
             $grid.innerHTML = "";
@@ -321,7 +359,11 @@
 
                     $heroImg.src = heroThumb;
                     $heroTitle.textContent = heroVideo.filename;
+                    const heroDur = getDurationText(heroVideo);
                     $heroMeta.textContent = `Video #${heroVideo.id}`;
+                    if (heroDur) {
+                        $heroMeta.textContent += ` · ${heroDur}`;
+                    }
 
                     // Click hero anywhere to play
                     $hero.onclick = () => playVideo(heroVideo);
@@ -363,6 +405,14 @@
 
                     thumb.appendChild(img);
 
+                    const durText = getDurationText(v);
+                    if (durText) {
+                        const badge = document.createElement("div");
+                        badge.className = "durationBadge";
+                        badge.textContent = durText;
+                        thumb.appendChild(badge);
+                    }
+
                     const overlay = document.createElement("div");
                     overlay.className = "thumbOverlay";
 
@@ -387,7 +437,8 @@
 
                     const meta = document.createElement("div");
                     meta.className = "videoMeta";
-                    meta.textContent = `Video #${v.id}`;
+                    const cardDur = getDurationText(v);
+                    meta.textContent = cardDur ? `Video #${v.id} · ${cardDur}` : `Video #${v.id}`;
 
                     info.appendChild(title);
                     info.appendChild(meta);
