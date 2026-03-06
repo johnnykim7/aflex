@@ -590,6 +590,7 @@ function createCard(video){
   const infoBtn = card.querySelector(".overlayBtn.info");
   const initialThumb = `<img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}<div class="cardOverlay"><div class="overlayActions"><button class="overlayBtn play" type="button">▶ Play</button><button class="overlayBtn info" type="button">ℹ Info</button></div></div>`;
   let previewVideo = null;
+  let hoverTimer = null;
 
   playBtn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -615,28 +616,37 @@ function createCard(video){
   card.addEventListener("mouseenter",()=>{
     if (previewVideo) return;
 
-    previewVideo = document.createElement("video");
-    previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`;
-    previewVideo.muted = true;
-    previewVideo.loop = true;
-    previewVideo.autoplay = true;
-    previewVideo.playsInline = true;
-    previewVideo.preload = "auto";
-    previewVideo.controls = false;
-    previewVideo.setAttribute("muted", "");
-    previewVideo.setAttribute("playsinline", "");
+    hoverTimer = setTimeout(()=>{
+      previewVideo = document.createElement("video");
+      previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`;
+      previewVideo.muted = true;
+      previewVideo.loop = true;
+      previewVideo.autoplay = true;
+      previewVideo.playsInline = true;
+      previewVideo.preload = "auto";
+      previewVideo.controls = false;
+      previewVideo.setAttribute("muted", "");
+      previewVideo.setAttribute("playsinline", "");
 
-    const img = wrap.querySelector("img");
-    if (img) img.style.display = "none";
+      const img = wrap.querySelector("img");
+      if (img) img.style.display = "none";
 
-    wrap.appendChild(previewVideo);
+      wrap.appendChild(previewVideo);
 
-    previewVideo.addEventListener("loadeddata", () => {
-      previewVideo?.play().catch(()=>{});
-    }, { once: true });
+      previewVideo.addEventListener("loadeddata", () => {
+        previewVideo?.play().catch(()=>{});
+      }, { once: true });
+
+    }, 900);
   });
 
   card.addEventListener("mouseleave",()=>{
+
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+
     previewVideo?.pause();
 
     if (previewVideo && previewVideo.parentNode) {
