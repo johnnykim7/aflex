@@ -620,7 +620,12 @@ function createCard(video){
     previewVideo.setAttribute("muted", "");
     previewVideo.setAttribute("playsinline", "");
 
-    wrap.innerHTML = "";
+    const img = wrap.querySelector("img");
+    if (img) img.style.display = "none";
+
+    previewVideo.style.position = "absolute";
+    previewVideo.style.inset = "0";
+
     wrap.appendChild(previewVideo);
 
     previewVideo.addEventListener("loadeddata", () => {
@@ -630,8 +635,15 @@ function createCard(video){
 
   wrap.addEventListener("mouseleave",()=>{
     previewVideo?.pause();
+
+    if (previewVideo && previewVideo.parentNode) {
+      previewVideo.parentNode.removeChild(previewVideo);
+    }
+
+    const img = wrap.querySelector("img");
+    if (img) img.style.display = "";
+
     previewVideo = null;
-    wrap.innerHTML = initialThumb;
   });
 
   return card;
