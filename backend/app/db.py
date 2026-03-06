@@ -19,9 +19,16 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         filename TEXT,
         path TEXT,
+        category TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
     """)
+
+    # Ensure category column exists (migration for older DBs)
+    try:
+        cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
+    except sqlite3.OperationalError:
+        pass
 
     conn.commit()
     conn.close()
