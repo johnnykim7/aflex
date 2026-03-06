@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import os
 import subprocess
+from typing import Optional
 
 # Resolve paths relative to the repo root (so it works no matter where uvicorn is launched from)
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -17,6 +18,7 @@ DB_PATH = BASE_DIR / "data" / "aflix.db"
 # ffmpeg is optional (used for thumbnail generation). If it's not installed,
 # uploads should still succeed.
 FFMPEG_BIN = shutil.which("ffmpeg")
+FFPROBE_BIN = shutil.which("ffprobe")
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 FRONTEND_INDEX = FRONTEND_DIR / "index.html"
@@ -74,6 +76,43 @@ def init_db():
 def startup():
     init_db()
 
+def get_video_duration_seconds(filepath: Path) -> Optional[int]:
+    """Return duration in whole seconds using ffprobe, or None if unavailable."""
+    if not FFPROBE_BIN:
+        if not os.environ.get("AFLIX_FFPROBE_MISSING_LOGGED"):
+            print("[duration] ffprobe not found in PATH; duration will be skipped")
+            os.environ["AFLIX_FFPROBE_MISSING_LOGGED"] = "1"
+        return None
+
+    try:
+        res = subprocess.run(
+            [
+                FFPROBE_BIN,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(filepath),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+        if res.returncode != 0:
+            print(f"[duration] ffprobe failed (rc={res.returncode}) for {filepath}: {res.stderr}")
+            return None
+
+        raw = (res.stdout or "").strip()
+        if not raw:
+            return None
+
+        return int(float(raw))
+    except Exception as e:
+        print(f"[duration] duration probe error for {filepath}: {e}")
+        return None
 
 @app.get("/health")
 def health():
@@ -124,6 +163,8 @@ def upload_video(file: UploadFile = File(...)):
         except Exception as e:
             print(f"[thumb] thumbnail generation error for {filepath}: {e}")
 
+    duration = get_video_duration_seconds(filepath)
+
     conn = get_conn()
     cur = conn.cursor()
 
@@ -141,6 +182,7 @@ def upload_video(file: UploadFile = File(...)):
     return {
         "id": video_id,
         "filename": file.filename,
+        "duration": duration,
         "url": f"/media/videos/{file.filename}",
         # Only return thumbnail URL if we actually have a file
         "thumbnail": (f"/media/thumbs/{Path(file.filename).stem}.jpg" if thumb_generated else None),
@@ -162,6 +204,7 @@ def list_videos():
         {
             "id": row["id"],
             "filename": row["filename"],
+            "duration": get_video_duration_seconds(Path(row["path"])),
             "created_at": row["created_at"],
             "url": f"/media/videos/{row['filename']}",
             "thumbnail": (
