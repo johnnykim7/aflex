@@ -59,6 +59,109 @@
       font-weight: 800;
     }
 
+    .section {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 40px 8px;
+    }
+
+    .sectionHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .sectionTitle {
+      font-size: 22px;
+      letter-spacing: 1px;
+      font-weight: 800;
+    }
+
+    .sectionMeta {
+      font-size: 12px;
+      color: rgba(255,255,255,0.6);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+
+    .continueSection {
+      display: none;
+      margin-bottom: 8px;
+    }
+
+    .continueGrid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .continueCard {
+      display: block;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      overflow: hidden;
+      background: rgba(255,255,255,0.02);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .continueCard:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255,255,255,0.25);
+      box-shadow: 0 16px 34px rgba(0,0,0,0.24);
+    }
+
+    .continueThumbWrap {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #111;
+      overflow: hidden;
+    }
+
+    .continueThumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #111;
+    }
+
+    .continueBody {
+      padding: 12px 12px 14px;
+    }
+
+    .continueName {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.35;
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+
+    .continueBar {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255,255,255,0.1);
+    }
+
+    .continueFill {
+      height: 100%;
+      width: 0;
+      background: #fff;
+    }
+
+    .continueInfo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.65);
+    }
+
     .cards {
       max-width: 1200px;
       margin: auto;
@@ -160,6 +263,14 @@
   <h1>CHOOSE YOUR UNIVERSE</h1>
 </section>
 
+<section id="continueSection" class="section continueSection">
+  <div class="sectionHeader">
+    <div class="sectionTitle">CONTINUE WATCHING</div>
+    <div id="continueMeta" class="sectionMeta"></div>
+  </div>
+  <div id="continueGrid" class="continueGrid"></div>
+</section>
+
 <section class="cards">
 
   <a href="/browse?category=originals" class="card" data-category="originals">
@@ -195,6 +306,7 @@
 <script>
   const FALLBACK_THUMB = "/media/thumbs/default.jpg";
   const BLANK_THUMB = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
+  const LS_PREFIX = "aflix:progress:";
 
   function getThumbnailUrl(video) {
     if (video && video.thumbnail) return video.thumbnail;
@@ -203,6 +315,97 @@
       if (base) return `/media/thumbs/${encodeURIComponent(base)}.jpg`;
     }
     return FALLBACK_THUMB;
+  }
+
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function shouldShowContinue(progress) {
+    if (!progress) return false;
+    const t = Number(progress.t) || 0;
+    const d = Number(progress.d) || 0;
+    if (t < 5) return false;
+    if (d > 0 && (t / d) >= 0.95) return false;
+    return true;
+  }
+
+  function readContinueWatching() {
+    const items = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(LS_PREFIX)) continue;
+      try {
+        const raw = localStorage.getItem(key);
+        const progress = raw ? JSON.parse(raw) : null;
+        if (!shouldShowContinue(progress)) continue;
+        items.push({
+          filename: key.slice(LS_PREFIX.length),
+          progress,
+          updated: Number(progress.updated) || 0,
+        });
+      } catch (_) {}
+    }
+    items.sort((a, b) => b.updated - a.updated);
+    return items;
+  }
+
+  function renderContinueWatching(videos) {
+    const section = document.getElementById("continueSection");
+    const meta = document.getElementById("continueMeta");
+    const grid = document.getElementById("continueGrid");
+
+    const progressItems = readContinueWatching();
+    if (!progressItems.length) {
+      section.style.display = "none";
+      grid.innerHTML = "";
+      meta.textContent = "";
+      return;
+    }
+
+    const byFilename = new Map((videos || []).map(v => [v.filename, v]));
+    const visible = progressItems
+      .map(item => ({ ...item, video: byFilename.get(item.filename) }))
+      .filter(item => item.video)
+      .slice(0, 6);
+
+    if (!visible.length) {
+      section.style.display = "none";
+      grid.innerHTML = "";
+      meta.textContent = "";
+      return;
+    }
+
+    section.style.display = "block";
+    meta.textContent = `${visible.length} ITEMS`;
+    grid.innerHTML = "";
+
+    for (const item of visible) {
+      const ratio = item.progress.d > 0 ? Math.min(100, Math.max(0, (item.progress.t / item.progress.d) * 100)) : 0;
+      const href = `/watch.html?file=${encodeURIComponent(item.video.filename)}${item.video.category ? `&category=${encodeURIComponent(item.video.category)}` : ""}`;
+      const card = document.createElement("a");
+      card.className = "continueCard";
+      card.href = href;
+      card.innerHTML = `
+        <div class="continueThumbWrap">
+          <img class="continueThumb" src="${getThumbnailUrl(item.video)}" alt="${item.video.filename}" onerror="this.onerror=null;this.src='${FALLBACK_THUMB}';" />
+        </div>
+        <div class="continueBody">
+          <div class="continueName">${item.video.filename}</div>
+          <div class="continueBar"><div class="continueFill" style="width:${ratio}%;"></div></div>
+          <div class="continueInfo">
+            <span>${formatTime(item.progress.t)}</span>
+            <span>${item.progress.d > 0 ? formatTime(item.progress.d) : ""}</span>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+    }
   }
 
   function setThumbImage(img, video) {
@@ -271,6 +474,8 @@
         const videos = (grouped[category] || []).slice(0, 3);
         fillCard(card, videos);
       });
+
+      renderContinueWatching(items);
     } catch (e) {
       console.error("Failed to load landing thumbnails", e);
     }
