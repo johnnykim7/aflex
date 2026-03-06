@@ -6,7 +6,6 @@
 <title>AFLIX Browse</title>
 
 <style>
-
 body {
   margin:0;
   background:#000;
@@ -91,7 +90,6 @@ h1 {
   font-size:14px;
   font-weight:600;
 }
-
 </style>
 </head>
 
@@ -101,14 +99,11 @@ h1 {
   <div class="logo" onclick="location.href='/'">AFLIX</div>
 
   <nav>
-    <a href="/browse?category=originals">BROWSE</a>
+    <a href="/browse">BROWSE</a>
+    <a href="/browse?category=originals">ORIGINALS</a>
     <a href="/browse?category=awards">AWARDS</a>
-    <a href="/browse?category=creative">CREATORS</a>
+    <a href="/browse?category=creative">CREATIVE</a>
   </nav>
-
-  <div>
-    <button style="padding:6px 12px;border-radius:4px;border:none">PRIME ACCESS</button>
-  </div>
 </header>
 
 <div class="container">
@@ -188,21 +183,8 @@ function createCard(video){
 
     wrap.appendChild(previewVideo)
 
-    const restoreThumb = () => {
-      previewVideo?.pause()
-      previewVideo = null
-      wrap.innerHTML = `<img src="${getThumbnail(video)}" />`
-    }
-
     previewVideo.addEventListener("loadeddata", () => {
-      if (!previewVideo) return
-      previewVideo.play().catch(() => {
-        restoreThumb()
-      })
-    }, { once: true })
-
-    previewVideo.addEventListener("error", () => {
-      restoreThumb()
+      previewVideo.play().catch(()=>{})
     }, { once: true })
 
   })
