@@ -168,6 +168,46 @@
       line-height: 1.35;
     }
 
+    .nextOverlay {
+      display: none;
+      margin: 12px 14px 0;
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .nextOverlay.show {
+      display: block;
+    }
+
+    .nextTitle {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .nextName {
+      font-size: 15px;
+      font-weight: 750;
+      line-height: 1.35;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+
+    .nextActions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .nextCount {
+      font-size: 13px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+
     .miniBtn {
       display: inline-flex;
       align-items: center;
@@ -225,6 +265,17 @@
         <button id="btnResume" class="miniBtn" style="margin-left:10px;">처음부터</button>
       </div>
       <div id="toast" class="toast" aria-live="polite"></div>
+
+      <div id="nextOverlay" class="nextOverlay" aria-live="polite">
+        <div class="nextTitle">다음 영상</div>
+        <div id="nextVideoName" class="nextName"></div>
+        <div class="nextActions">
+          <button id="btnPlayNext" class="miniBtn">지금 재생</button>
+          <button id="btnCancelNext" class="miniBtn">취소</button>
+          <span id="nextCountdown" class="nextCount"></span>
+        </div>
+      </div>
+
       <div class="hint">TIP: Space 재생/일시정지 · ←/→ 10초 이동 · F 전체화면 · M 음소거 · 모바일은 전체화면 버튼(⛶)을 누르면 더 편하게 볼 수 있어요.</div>
     </div>
   </div>
@@ -241,6 +292,11 @@
     const btnReplay10 = document.getElementById("btnReplay10");
     const btnForward10 = document.getElementById("btnForward10");
     const btnCopyLink = document.getElementById("btnCopyLink");
+    const nextOverlay = document.getElementById("nextOverlay");
+    const nextVideoName = document.getElementById("nextVideoName");
+    const btnPlayNext = document.getElementById("btnPlayNext");
+    const btnCancelNext = document.getElementById("btnCancelNext");
+    const nextCountdown = document.getElementById("nextCountdown");
 
     function showToast(msg) {
       toast.textContent = msg;
@@ -249,8 +305,85 @@
       }, 2000);
     }
 
+    let nextVideoTimer = null;
+    let nextVideoCountdownTimer = null;
+    let nextVideoTarget = null;
+
+    function clearNextVideoTimers() {
+      if (nextVideoTimer) {
+        clearTimeout(nextVideoTimer);
+        nextVideoTimer = null;
+      }
+      if (nextVideoCountdownTimer) {
+        clearInterval(nextVideoCountdownTimer);
+        nextVideoCountdownTimer = null;
+      }
+    }
+
+    function hideNextOverlay() {
+      clearNextVideoTimers();
+      nextVideoTarget = null;
+      nextOverlay.classList.remove("show");
+      nextVideoName.textContent = "";
+      nextCountdown.textContent = "";
+    }
+
+    function navigateToNextVideo(video) {
+      if (!video || !video.filename) return;
+      const nextUrl = `/watch.html?file=${encodeURIComponent(video.filename)}${video.category ? `&category=${encodeURIComponent(video.category)}` : ""}`;
+      window.location.href = nextUrl;
+    }
+
+    async function loadNextVideo(filename) {
+      try {
+        const res = await fetch("/api/videos");
+        const items = await res.json();
+        if (!Array.isArray(items) || !items.length) return null;
+
+        const current = items.find(v => v.filename === filename);
+        if (!current) return null;
+
+        const activeCategory = requestedCategory || String(current.category || "").toLowerCase();
+        const sameCategory = items.filter(v => String(v.category || "").toLowerCase() === activeCategory);
+        const idx = sameCategory.findIndex(v => v.filename === filename);
+        if (idx < 0 || idx + 1 >= sameCategory.length) return null;
+        return sameCategory[idx + 1];
+      } catch {
+        return null;
+      }
+    }
+
+    async function showNextVideoOverlay(filename) {
+      hideNextOverlay();
+      const nextVideo = await loadNextVideo(filename);
+      if (!nextVideo) return;
+
+      nextVideoTarget = nextVideo;
+      nextVideoName.textContent = nextVideo.filename;
+      nextOverlay.classList.add("show");
+
+      let remain = 3;
+      nextCountdown.textContent = `${remain}초 후 자동 재생`;
+
+      nextVideoTimer = setTimeout(() => {
+        navigateToNextVideo(nextVideo);
+      }, remain * 1000);
+
+      nextVideoCountdownTimer = setInterval(() => {
+        remain -= 1;
+        if (remain <= 0) {
+          nextCountdown.textContent = "지금 이동 중...";
+          clearInterval(nextVideoCountdownTimer);
+          nextVideoCountdownTimer = null;
+          return;
+        }
+        nextCountdown.textContent = `${remain}초 후 자동 재생`;
+      }, 1000);
+    }
+
     const params = new URLSearchParams(window.location.search);
     let file = params.get("file");
+    const requestedCategory = (params.get("category") || "").toLowerCase();
     if (file) {
       try {
         file = decodeURIComponent(file);
@@ -334,6 +467,7 @@
       player.poster = "/media/thumbs/default.jpg";
       setControlsEnabled(false);
       resumeRow.style.display = "none";
+      hideNextOverlay();
     }
 
     function setLoadedState(filename) {
@@ -348,6 +482,7 @@
       title.textContent = filename;
       sub.textContent = `재생 파일: ${filename}`;
       setControlsEnabled(true);
+      hideNextOverlay();
 
       // Resume UI (auto-resume + optional restart button)
       const p = loadProgress(filename);
@@ -362,6 +497,7 @@
             saveProgress(filename, 0, player.duration);
             resumeRow.style.display = "none";
             showToast("처음부터 재생합니다");
+            hideNextOverlay();
           } catch {}
         };
       } else {
@@ -392,7 +528,10 @@
       window.addEventListener("beforeunload", () => saveProgress(filename, player.currentTime, player.duration));
 
       // When ended, clear progress so it disappears from continue-watching
-      player.addEventListener("ended", () => clearProgress(filename));
+      player.addEventListener("ended", async () => {
+        clearProgress(filename);
+        await showNextVideoOverlay(filename);
+      });
 
       // If the thumbnail is missing, fall back to default poster.
       const probe = new Image();
@@ -453,6 +592,18 @@
         }
       }
     };
+
+    btnPlayNext.onclick = () => {
+      if (!nextVideoTarget) return;
+      navigateToNextVideo(nextVideoTarget);
+    };
+
+    btnCancelNext.onclick = () => {
+      hideNextOverlay();
+      showToast("다음 영상 자동재생 취소");
+    };
+
+    player.addEventListener("play", () => hideNextOverlay());
 
     function isTypingTarget(el) {
       if (!el) return false;
