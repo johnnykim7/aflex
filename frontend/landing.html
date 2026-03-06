@@ -369,6 +369,7 @@
       return;
     }
 
+    
     const byFilename = new Map((videos || []).map(v => [v.filename, v]));
     const visible = progressItems
       .map(item => ({ ...item, video: byFilename.get(item.filename) }))
