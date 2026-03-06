@@ -22,6 +22,7 @@ FFPROBE_BIN = shutil.which("ffprobe")
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 FRONTEND_INDEX = FRONTEND_DIR / "index.html"
+FRONTEND_BROWSE = FRONTEND_DIR / "browse.html"
 FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
@@ -47,8 +48,8 @@ def watch_page():
 
 @app.get("/browse", include_in_schema=False)
 def browse_page():
-    # Serve the existing video list page
-    return FileResponse(FRONTEND_INDEX)
+    # Serve the browse page with hover preview
+    return FileResponse(FRONTEND_BROWSE)
 
 
 @app.get("/index.html", include_in_schema=False)
