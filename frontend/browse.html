@@ -289,7 +289,8 @@ nav a:hover{opacity:1}
   background:linear-gradient(180deg, rgba(0,0,0,0.02) 0%, rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.72) 100%);
   opacity:0;
   transition:opacity .2s ease;
-  pointer-events:none;
+  pointer-events:auto;
+  z-index:3;
 }
 
 .card:hover .cardOverlay,
@@ -301,7 +302,6 @@ nav a:hover{opacity:1}
   display:flex;
   gap:8px;
   align-items:center;
-  pointer-events:auto;
 }
 
 .overlayBtn{
@@ -330,6 +330,12 @@ nav a:hover{opacity:1}
   height:100%;
   object-fit:cover;
   display:block;
+}
+
+.thumbWrap video{
+  position:absolute;
+  inset:0;
+  z-index:1;
 }
 
 .cardBody{
@@ -606,7 +612,7 @@ function createCard(video){
     hero.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  wrap.addEventListener("mouseenter",()=>{
+  card.addEventListener("mouseenter",()=>{
     if (previewVideo) return;
 
     previewVideo = document.createElement("video");
@@ -623,9 +629,6 @@ function createCard(video){
     const img = wrap.querySelector("img");
     if (img) img.style.display = "none";
 
-    previewVideo.style.position = "absolute";
-    previewVideo.style.inset = "0";
-
     wrap.appendChild(previewVideo);
 
     previewVideo.addEventListener("loadeddata", () => {
@@ -633,7 +636,7 @@ function createCard(video){
     }, { once: true });
   });
 
-  wrap.addEventListener("mouseleave",()=>{
+  card.addEventListener("mouseleave",()=>{
     previewVideo?.pause();
 
     if (previewVideo && previewVideo.parentNode) {
