@@ -55,6 +55,18 @@
       user-select: none;
     }
 
+    .brandLink {
+      color: inherit;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brandLink:hover {
+      opacity: 0.9;
+    }
+
     .pill {
       font-size: 12px;
       padding: 4px 10px;
@@ -239,7 +251,7 @@
   <div class="container">
     <div class="topbar">
       <div class="brand">
-        AFLIX <span class="pill">watch</span>
+        <a href="/" class="brandLink">AFLIX <span class="pill">watch</span></a>
       </div>
       <a class="btn" href="/index.html">← 목록/업로드</a>
     </div>
