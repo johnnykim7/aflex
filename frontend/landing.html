@@ -79,6 +79,7 @@
     .card:hover {
       transform: translateY(-6px);
       border-color: rgba(255,255,255,0.35);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.28);
     }
 
     .card h2 {
@@ -95,6 +96,19 @@
       margin-bottom: 14px;
       object-fit: cover;
       display: block;
+      opacity: 0;
+      transition: opacity 0.28s ease;
+    }
+
+    .thumb.loaded,
+    .thumb.skeleton {
+      opacity: 1;
+    }
+
+    .thumb.skeleton {
+      background: linear-gradient(90deg, #111 0%, #1a1a1a 50%, #111 100%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s linear infinite;
     }
 
     .thumb.small {
@@ -110,6 +124,15 @@
     .thumb.empty {
       background: #111;
       border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    @keyframes shimmer {
+      0% {
+        background-position: 200% 0;
+      }
+      100% {
+        background-position: -200% 0;
+      }
     }
 
     a {
@@ -141,28 +164,28 @@
 
   <a href="/browse?category=originals" class="card" data-category="originals">
     <h2>| ORIGINALS</h2>
-    <img class="thumb main-thumb" src="/media/thumbs/default.jpg" alt="Originals thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <img class="thumb main-thumb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Originals thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     <div class="thumb-row">
-      <img class="thumb small small-thumb-1" src="/media/thumbs/default.jpg" alt="Originals thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
-      <img class="thumb small small-thumb-2" src="/media/thumbs/default.jpg" alt="Originals thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Originals thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-2" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Originals thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     </div>
   </a>
 
   <a href="/browse?category=awards" class="card" data-category="awards">
     <h2>| AWARDS</h2>
-    <img class="thumb main-thumb" src="/media/thumbs/default.jpg" alt="Awards thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <img class="thumb main-thumb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Awards thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     <div class="thumb-row">
-      <img class="thumb small small-thumb-1" src="/media/thumbs/default.jpg" alt="Awards thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
-      <img class="thumb small small-thumb-2" src="/media/thumbs/default.jpg" alt="Awards thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Awards thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-2" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Awards thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     </div>
   </a>
 
   <a href="/browse?category=creative" class="card" data-category="creative">
     <h2>| CREATIVE</h2>
-    <img class="thumb main-thumb" src="/media/thumbs/default.jpg" alt="Creative thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <img class="thumb main-thumb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Creative thumbnail" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     <div class="thumb-row">
-      <img class="thumb small small-thumb-1" src="/media/thumbs/default.jpg" alt="Creative thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
-      <img class="thumb small small-thumb-2" src="/media/thumbs/default.jpg" alt="Creative thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Creative thumbnail 2" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small small-thumb-2" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Creative thumbnail 3" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
     </div>
   </a>
 
@@ -171,6 +194,7 @@
 </body>
 <script>
   const FALLBACK_THUMB = "/media/thumbs/default.jpg";
+  const BLANK_THUMB = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
 
   function getThumbnailUrl(video) {
     if (video && video.thumbnail) return video.thumbnail;
@@ -181,6 +205,39 @@
     return FALLBACK_THUMB;
   }
 
+  function setThumbImage(img, video) {
+    img.classList.remove("loaded", "empty");
+    img.classList.add("skeleton");
+    img.src = BLANK_THUMB;
+
+    if (!video) {
+      img.alt = "No thumbnail available";
+      img.classList.add("empty");
+      return;
+    }
+
+    img.alt = video.filename;
+
+    const finalUrl = getThumbnailUrl(video);
+    const finalizeLoaded = () => {
+      img.classList.remove("skeleton", "empty");
+      img.classList.add("loaded");
+      img.onload = null;
+      img.onerror = null;
+    };
+
+    img.onload = finalizeLoaded;
+    img.onerror = () => {
+      if (img.src.endsWith("/media/thumbs/default.jpg")) {
+        finalizeLoaded();
+        return;
+      }
+      img.src = FALLBACK_THUMB;
+    };
+
+    img.src = finalUrl;
+  }
+
   function fillCard(card, videos) {
     const main = card.querySelector(".main-thumb");
     const small1 = card.querySelector(".small-thumb-1");
@@ -188,14 +245,7 @@
     const slots = [main, small1, small2];
 
     slots.forEach((img, idx) => {
-      const video = videos[idx];
-      img.src = video ? getThumbnailUrl(video) : FALLBACK_THUMB;
-      if (video) {
-        img.classList.remove("empty");
-        img.alt = video.filename;
-      } else {
-        img.classList.add("empty");
-      }
+      setThumbImage(img, videos[idx] || null);
     });
   }
 
