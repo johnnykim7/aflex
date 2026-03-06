@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -22,29 +22,44 @@ FFPROBE_BIN = shutil.which("ffprobe")
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 FRONTEND_INDEX = FRONTEND_DIR / "index.html"
+FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 THUMB_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-# Serve uploaded videos via HTTP
+
 app = FastAPI(title="AFLIX Demo API", version="0.1.0")
 app.mount("/media", StaticFiles(directory=str(BASE_DIR / "data")), name="media")
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
+
 @app.get("/", include_in_schema=False)
 def home():
-    # Serve the minimal frontend (index.html)
-    return FileResponse(FRONTEND_INDEX)
+    # Serve landing page
+    return FileResponse(FRONTEND_LANDING)
+
 
 @app.get("/watch.html", include_in_schema=False)
 def watch_page():
-    # Convenience: allow /watch.html?file=... to work (serves frontend/watch.html)
+    # Convenience: allow /watch.html?file=... to work
     return FileResponse(FRONTEND_DIR / "watch.html")
+
+
+@app.get("/browse", include_in_schema=False)
+def browse_page():
+    # Serve the existing video list page
+    return FileResponse(FRONTEND_INDEX)
+
 
 @app.get("/index.html", include_in_schema=False)
 def index_page():
-    # Convenience alias
-    return RedirectResponse(url="/")
+    # Backward compatibility
+    return RedirectResponse(url="/browse")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 def get_conn():
@@ -63,10 +78,17 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             filename TEXT,
             path TEXT,
+            category TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
         """
     )
+
+    # Ensure category column exists for older databases
+    try:
+        cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
+    except sqlite3.OperationalError:
+        pass
 
     conn.commit()
     conn.close()
@@ -75,6 +97,7 @@ def init_db():
 @app.on_event("startup")
 def startup():
     init_db()
+
 
 def get_video_duration_seconds(filepath: Path) -> Optional[int]:
     """Return duration in whole seconds using ffprobe, or None if unavailable."""
@@ -114,104 +137,98 @@ def get_video_duration_seconds(filepath: Path) -> Optional[int]:
         print(f"[duration] duration probe error for {filepath}: {e}")
         return None
 
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+
+def generate_thumbnail(filepath: Path) -> bool:
+    thumb_path = THUMB_DIR / f"{filepath.stem}.jpg"
+
+    if not FFMPEG_BIN:
+        if not os.environ.get("AFLIX_FFMPEG_MISSING_LOGGED"):
+            print("[thumb] ffmpeg not found in PATH; thumbnails will be skipped")
+            os.environ["AFLIX_FFMPEG_MISSING_LOGGED"] = "1"
+        return False
+
+    try:
+        res = subprocess.run(
+            [
+                FFMPEG_BIN,
+                "-y",
+                "-i",
+                str(filepath),
+                "-ss",
+                "00:00:01",
+                "-vframes",
+                "1",
+                str(thumb_path),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if res.returncode != 0:
+            print(f"[thumb] ffmpeg failed (rc={res.returncode}) for {filepath}: {res.stderr}")
+            return False
+        return thumb_path.exists()
+    except Exception as e:
+        print(f"[thumb] thumbnail generation error for {filepath}: {e}")
+        return False
 
 
 @app.post("/api/videos")
-def upload_video(file: UploadFile = File(...)):
-
+def upload_video(file: UploadFile = File(...), category: str = Form("originals")):
     filepath = VIDEO_DIR / file.filename
 
     with open(filepath, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # Generate thumbnail using ffmpeg (1 second frame). If ffmpeg is missing,
-    # skip thumbnail generation without failing the upload.
-    thumb_path = THUMB_DIR / f"{Path(file.filename).stem}.jpg"
-    thumb_generated = False
-
-    if not FFMPEG_BIN:
-        # Log once per process; simple guard via env var
-        if not os.environ.get("AFLIX_FFMPEG_MISSING_LOGGED"):
-            print("[thumb] ffmpeg not found in PATH; thumbnails will be skipped")
-            os.environ["AFLIX_FFMPEG_MISSING_LOGGED"] = "1"
-    else:
-        try:
-            res = subprocess.run(
-                [
-                    FFMPEG_BIN,
-                    "-y",
-                    "-i",
-                    str(filepath),
-                    "-ss",
-                    "00:00:01",
-                    "-vframes",
-                    "1",
-                    str(thumb_path),
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            if res.returncode != 0:
-                # Don't fail the upload, but log why thumbnail generation failed
-                print(f"[thumb] ffmpeg failed (rc={res.returncode}) for {filepath}: {res.stderr}")
-            else:
-                thumb_generated = thumb_path.exists()
-        except Exception as e:
-            print(f"[thumb] thumbnail generation error for {filepath}: {e}")
-
+    thumb_generated = generate_thumbnail(filepath)
     duration = get_video_duration_seconds(filepath)
 
     conn = get_conn()
     cur = conn.cursor()
 
+    category = (category or "originals").strip().lower()
+
     cur.execute(
-        "INSERT INTO videos (filename, path) VALUES (?, ?)",
-        (file.filename, str(filepath)),
+        "INSERT INTO videos (filename, path, category) VALUES (?, ?, ?)",
+        (file.filename, str(filepath), category),
     )
 
     conn.commit()
-
     video_id = cur.lastrowid
-
     conn.close()
 
     return {
         "id": video_id,
         "filename": file.filename,
+        "category": category,
         "duration": duration,
         "url": f"/media/videos/{file.filename}",
-        # Only return thumbnail URL if we actually have a file
-        "thumbnail": (f"/media/thumbs/{Path(file.filename).stem}.jpg" if thumb_generated else None),
+        "thumbnail": (f"/media/thumbs/{filepath.stem}.jpg" if thumb_generated else None),
     }
+
 
 @app.get("/api/videos")
 def list_videos():
-
     conn = get_conn()
     cur = conn.cursor()
 
-    cur.execute("SELECT id, filename, path, created_at FROM videos ORDER BY id DESC")
-
+    cur.execute("SELECT id, filename, path, category, created_at FROM videos ORDER BY id DESC")
     rows = cur.fetchall()
-
     conn.close()
 
-    return [
-        {
-            "id": row["id"],
-            "filename": row["filename"],
-            "duration": get_video_duration_seconds(Path(row["path"])),
-            "created_at": row["created_at"],
-            "url": f"/media/videos/{row['filename']}",
-            "thumbnail": (
-                f"/media/thumbs/{Path(row['filename']).stem}.jpg"
-                if (THUMB_DIR / f"{Path(row['filename']).stem}.jpg").exists()
-                else None
-            ),
-        }
-        for row in rows
-    ]
+    result = []
+    for row in rows:
+        thumb_file = THUMB_DIR / f"{Path(row['filename']).stem}.jpg"
+        result.append(
+            {
+                "id": row["id"],
+                "filename": row["filename"],
+                "category": row["category"],
+                "duration": get_video_duration_seconds(Path(row["path"])),
+                "created_at": row["created_at"],
+                "url": f"/media/videos/{row['filename']}",
+                "thumbnail": f"/media/thumbs/{Path(row['filename']).stem}.jpg" if thumb_file.exists() else None,
+            }
+        )
+
+    return result

@@ -352,6 +352,27 @@
         const $continueGrid = document.getElementById("continueGrid");
         const $continueStatus = document.getElementById("continueStatus");
 
+        const params = new URLSearchParams(window.location.search);
+        const activeCategory = (params.get("category") || "").toLowerCase();
+
+        function getVideoCategory(v) {
+            return String(v?.category || "").toLowerCase();
+        }
+
+        function filterByCategory(items) {
+            if (!activeCategory) return items;
+            return items.filter(v => getVideoCategory(v) === activeCategory);
+        }
+
+        function formatCategoryLabel(category) {
+            const map = {
+                originals: "ORIGINALS",
+                awards: "AWARDS",
+                creative: "CREATIVE",
+            };
+            return map[category] || (category ? String(category).toUpperCase() : "ALL");
+        }
+
         const LS_PREFIX = "aflix:progress:";
         function lsKey(filename) {
             return LS_PREFIX + filename;
@@ -515,12 +536,37 @@
 
             try {
                 const res = await fetch("/api/videos");
-                const items = await res.json();
+                const allItems = await res.json();
+                const items = Array.isArray(allItems) ? filterByCategory(allItems) : [];
+                const categoryLabel = formatCategoryLabel(activeCategory);
+
+                document.title = activeCategory
+                    ? `AFLIX Demo · ${categoryLabel}`
+                    : "AFLIX Demo";
+
+                let $categoryIndicator = document.getElementById("categoryIndicator");
+                if (!$categoryIndicator) {
+                    $categoryIndicator = document.createElement("div");
+                    $categoryIndicator.id = "categoryIndicator";
+                    $categoryIndicator.className = "muted";
+                    $categoryIndicator.style.margin = "0 0 12px";
+                    $categoryIndicator.style.fontWeight = "700";
+                    $categoryIndicator.style.letterSpacing = "1px";
+                    $categoryIndicator.style.textTransform = "uppercase";
+                    document.body.insertBefore($categoryIndicator, $hero);
+                }
+                $categoryIndicator.textContent = activeCategory
+                    ? `Current Category · ${categoryLabel}`
+                    : "Current Category · All";
+
                 renderContinue(items);
 
-                if (!Array.isArray(items) || items.length === 0) {
-                    $grid.innerHTML = "<div class='muted'>업로드된 영상이 없습니다.</div>";
+                if (!items.length) {
+                    $grid.innerHTML = activeCategory
+                        ? `<div class='muted'>${formatCategoryLabel(activeCategory)} 카테고리 영상이 없습니다.</div>`
+                        : "<div class='muted'>업로드된 영상이 없습니다.</div>";
                     $listStatus.textContent = "";
+                    $hero.style.display = "none";
                     return;
                 }
 
@@ -535,7 +581,8 @@
                     $heroImg.src = heroThumb;
                     $heroTitle.textContent = heroVideo.filename;
                     const heroDur = getDurationText(heroVideo);
-                    $heroMeta.textContent = `Video #${heroVideo.id}`;
+                    const heroCategoryLabel = formatCategoryLabel(activeCategory || getVideoCategory(heroVideo));
+                    $heroMeta.textContent = `${heroCategoryLabel} · Video #${heroVideo.id}`;
                     if (heroDur) {
                         $heroMeta.textContent += ` · ${heroDur}`;
                     }
@@ -558,7 +605,9 @@
                     $grid.appendChild(createVideoCard(v));
                 }
 
-                $listStatus.textContent = `${items.length}개`;
+                $listStatus.textContent = activeCategory
+                    ? `${formatCategoryLabel(activeCategory)} · ${items.length}개`
+                    : `${items.length}개`;
             } catch (e) {
                 console.error(e);
                 $listStatus.textContent = "failed";

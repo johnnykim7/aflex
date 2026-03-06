@@ -225,7 +225,7 @@
         <button id="btnResume" class="miniBtn" style="margin-left:10px;">처음부터</button>
       </div>
       <div id="toast" class="toast" aria-live="polite"></div>
-      <div class="hint">TIP: 모바일은 전체화면 버튼(⛶)을 누르면 더 편하게 볼 수 있어요.</div>
+      <div class="hint">TIP: Space 재생/일시정지 · ←/→ 10초 이동 · F 전체화면 · M 음소거 · 모바일은 전체화면 버튼(⛶)을 누르면 더 편하게 볼 수 있어요.</div>
     </div>
   </div>
 
@@ -453,6 +453,71 @@
         }
       }
     };
+
+    function isTypingTarget(el) {
+      if (!el) return false;
+      const tag = (el.tagName || "").toLowerCase();
+      return el.isContentEditable || tag === "input" || tag === "textarea" || tag === "select";
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (player.requestFullscreen) {
+          await player.requestFullscreen();
+        }
+      } catch {
+        showToast("전체화면 전환 실패");
+      }
+    }
+
+    document.addEventListener("keydown", async (e) => {
+      if (!file || btnReplay10.disabled) return;
+      if (isTypingTarget(e.target)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+      const key = e.key;
+
+      if (key === " " || key === "Spacebar") {
+        e.preventDefault();
+        if (player.paused) {
+          try {
+            await player.play();
+          } catch {}
+        } else {
+          player.pause();
+        }
+        return;
+      }
+
+      if (key === "ArrowLeft") {
+        e.preventDefault();
+        player.currentTime = Math.max(0, player.currentTime - 10);
+        return;
+      }
+
+      if (key === "ArrowRight") {
+        e.preventDefault();
+        const dur = Number.isFinite(player.duration) ? player.duration : player.currentTime + 10;
+        player.currentTime = Math.min(dur, player.currentTime + 10);
+        return;
+      }
+
+      if (key === "f" || key === "F") {
+        e.preventDefault();
+        await toggleFullscreen();
+        return;
+      }
+
+      if (key === "m" || key === "M") {
+        e.preventDefault();
+        player.muted = !player.muted;
+        showToast(player.muted ? "음소거" : "음소거 해제");
+      }
+    });
   </script>
 </body>
 </html>

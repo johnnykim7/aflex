@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AFLIX</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: #000;
+      color: #fff;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 24px 40px;
+    }
+
+    .logo {
+      font-weight: bold;
+      font-size: 22px;
+      letter-spacing: 2px;
+    }
+
+    nav {
+      display: flex;
+      gap: 30px;
+      font-size: 14px;
+      opacity: 0.85;
+    }
+
+    .prime {
+      background: #fff;
+      color: #000;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .hero {
+      text-align: center;
+      margin-top: 80px;
+      margin-bottom: 60px;
+    }
+
+    .hero h1 {
+      font-size: 64px;
+      letter-spacing: 4px;
+      font-weight: 800;
+    }
+
+    .cards {
+      max-width: 1200px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 30px;
+      padding: 40px;
+    }
+
+    .card {
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 24px;
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+
+    .card:hover {
+      transform: translateY(-6px);
+      border-color: rgba(255,255,255,0.35);
+    }
+
+    .card h2 {
+      font-size: 18px;
+      margin-bottom: 16px;
+      letter-spacing: 1px;
+    }
+
+    .thumb {
+      width: 100%;
+      height: 160px;
+      background: #111;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb.small {
+      height: 70px;
+    }
+
+    .thumb-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">AFLIX</div>
+
+  <nav>
+    <a href="/browse">BROWSE</a>
+    <a href="/browse">AWARDS</a>
+    <a href="/browse">CREATORS</a>
+  </nav>
+
+  <div class="prime">PRIME ACCESS</div>
+</header>
+
+<section class="hero">
+  <h1>CHOOSE YOUR UNIVERSE</h1>
+</section>
+
+<section class="cards">
+
+  <a href="/browse?category=originals" class="card">
+    <h2>| ORIGINALS</h2>
+    <img class="thumb" src="/media/thumbs/드라마.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <div class="thumb-row">
+      <img class="thumb small" src="/media/thumbs/멜로.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small" src="/media/thumbs/액션.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    </div>
+  </a>
+
+  <a href="/browse?category=awards" class="card">
+    <h2>| AWARDS</h2>
+    <img class="thumb" src="/media/thumbs/액션.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <div class="thumb-row">
+      <img class="thumb small" src="/media/thumbs/판타지.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small" src="/media/thumbs/default.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    </div>
+  </a>
+
+  <a href="/browse?category=creative" class="card">
+    <h2>| CREATIVE</h2>
+    <img class="thumb" src="/media/thumbs/SF.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    <div class="thumb-row">
+      <img class="thumb small" src="/media/thumbs/Ghost of Yotei_사이드_보통.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img class="thumb small" src="/media/thumbs/SF.jpg" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+    </div>
+  </a>
+
+</section>
+
+</body>
+</html>
