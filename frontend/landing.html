@@ -369,11 +369,12 @@
       return;
     }
 
+    
     const byFilename = new Map((videos || []).map(v => [v.filename, v]));
     const visible = progressItems
       .map(item => ({ ...item, video: byFilename.get(item.filename) }))
       .filter(item => item.video)
-      .slice(0, 6);
+      .slice(0, 3);
 
     if (!visible.length) {
       section.style.display = "none";
