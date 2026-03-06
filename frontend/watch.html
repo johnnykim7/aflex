@@ -168,6 +168,24 @@
       line-height: 1.35;
     }
 
+    .miniBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.10);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 650;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .miniBtn:active { transform: translateY(1px); }
+
     @media (min-width: 768px) {
       .container { padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
       .brand { font-size: 18px; }
@@ -202,6 +220,10 @@
         <button id="btnCopyLink">링크 복사</button>
       </div>
 
+      <div id="resumeRow" class="toast" style="display:none; margin-top:10px;">
+        <span id="resumeText"></span>
+        <button id="btnResume" class="miniBtn" style="margin-left:10px;">이어보기</button>
+      </div>
       <div id="toast" class="toast" aria-live="polite"></div>
       <div class="hint">TIP: 모바일은 전체화면 버튼(⛶)을 누르면 더 편하게 볼 수 있어요.</div>
     </div>
@@ -212,6 +234,9 @@
     const title = document.getElementById("title");
     const sub = document.getElementById("sub");
     const toast = document.getElementById("toast");
+    const resumeRow = document.getElementById("resumeRow");
+    const resumeText = document.getElementById("resumeText");
+    const btnResume = document.getElementById("btnResume");
 
     const btnReplay10 = document.getElementById("btnReplay10");
     const btnForward10 = document.getElementById("btnForward10");
@@ -232,10 +257,73 @@
       } catch (_) {}
     }
 
+    // ---- Continue watching (localStorage) ----
+    const LS_PREFIX = "aflix:progress:";
+    function lsKey(filename) {
+      return LS_PREFIX + filename;
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${String(r).padStart(2, "0")}`;
+    }
+
+    function loadProgress(filename) {
+      try {
+        const raw = localStorage.getItem(lsKey(filename));
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (!obj || typeof obj !== "object") return null;
+        return obj;
+      } catch {
+        return null;
+      }
+    }
+
+    function saveProgress(filename, currentTime, duration) {
+      try {
+        const payload = {
+          t: Number.isFinite(currentTime) ? currentTime : 0,
+          d: Number.isFinite(duration) ? duration : null,
+          updated: Date.now(),
+        };
+        localStorage.setItem(lsKey(filename), JSON.stringify(payload));
+      } catch {
+        // ignore quota / private mode
+      }
+    }
+
+    function clearProgress(filename) {
+      try {
+        localStorage.removeItem(lsKey(filename));
+      } catch {}
+    }
+
+    function shouldResume(p) {
+      if (!p) return false;
+      const t = Number(p.t || 0);
+      const d = Number(p.d || 0);
+      if (!Number.isFinite(t) || t < 5) return false;
+      if (!Number.isFinite(d) || d <= 0) return true; // duration unknown: allow resume
+      // avoid resuming at the very end
+      return t < Math.max(0, d - 3);
+    }
+
+    let lastSavedAt = 0;
+    function maybePersistProgress(filename) {
+      const now = Date.now();
+      if (now - lastSavedAt < 1500) return; // throttle
+      lastSavedAt = now;
+      saveProgress(filename, player.currentTime, player.duration);
+    }
+
     function setControlsEnabled(enabled) {
       btnReplay10.disabled = !enabled;
       btnForward10.disabled = !enabled;
       btnCopyLink.disabled = !enabled;
+      if (!enabled) resumeRow.style.display = "none";
     }
 
     function setEmptyState() {
@@ -245,6 +333,7 @@
       player.load();
       player.poster = "/media/thumbs/default.jpg";
       setControlsEnabled(false);
+      resumeRow.style.display = "none";
     }
 
     function setLoadedState(filename) {
@@ -259,6 +348,48 @@
       title.textContent = filename;
       sub.textContent = src;
       setControlsEnabled(true);
+
+      // Resume UI
+      const p = loadProgress(filename);
+      if (shouldResume(p)) {
+        resumeRow.style.display = "block";
+        const dTxt = Number.isFinite(Number(p.d)) && Number(p.d) > 0 ? ` / ${formatTime(p.d)}` : "";
+        resumeText.textContent = `이어서 보기: ${formatTime(p.t)}${dTxt}`;
+        btnResume.onclick = () => {
+          try {
+            player.currentTime = Number(p.t) || 0;
+            player.play().catch(() => {});
+            resumeRow.style.display = "none";
+          } catch {}
+        };
+      } else {
+        resumeRow.style.display = "none";
+      }
+
+      // Restore position automatically after metadata is ready (if resume is applicable)
+      player.addEventListener(
+        "loadedmetadata",
+        () => {
+          const pp = loadProgress(filename);
+          if (shouldResume(pp) && Number.isFinite(Number(pp.t)) && Number(pp.t) > 0) {
+            try {
+              player.currentTime = Number(pp.t);
+            } catch {}
+          }
+          // store duration once we know it
+          saveProgress(filename, player.currentTime, player.duration);
+        },
+        { once: true }
+      );
+
+      // Persist progress while watching
+      player.addEventListener("timeupdate", () => maybePersistProgress(filename));
+      player.addEventListener("pause", () => saveProgress(filename, player.currentTime, player.duration));
+      player.addEventListener("seeking", () => saveProgress(filename, player.currentTime, player.duration));
+      window.addEventListener("beforeunload", () => saveProgress(filename, player.currentTime, player.duration));
+
+      // When ended, clear progress so it disappears from continue-watching
+      player.addEventListener("ended", () => clearProgress(filename));
 
       // If the thumbnail is missing, fall back to default poster.
       const probe = new Image();
