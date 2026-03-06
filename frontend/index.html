@@ -149,7 +149,7 @@
         .durationBadge {
             position: absolute;
             right: 10px;
-            bottom: 10px;
+            bottom: 18px;
             padding: 4px 8px;
             border-radius: 8px;
             background: rgba(0,0,0,0.7);
@@ -159,125 +159,149 @@
             letter-spacing: 0.2px;
         }
 
-        .heroDurationBadge {
-            display: inline-block;
-            margin-left: 8px;
-            padding: 3px 8px;
-            border-radius: 8px;
-            background: rgba(0,0,0,0.55);
-            color: #fff;
-            font-size: 12px;
-            font-weight: 700;
+.continueSection {
+    margin-bottom: 20px;
+}
+
+.sectionTitle {
+    margin: 0;
+    font-size: 18px;
+}
+
+.sectionHead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.progressWrap {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    overflow: hidden;
+    display: none;
+}
+
+.progressBar {
+    height: 100%;
+    width: 0%;
+    background: #e50914;
+    border-radius: 999px;
+}
+
+        .thumbOverlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.45);
+            opacity: 0;
+            transition: opacity 0.18s ease;
         }
 
-.thumbOverlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0,0,0,0.45);
-    opacity: 0;
-    transition: opacity 0.18s ease;
-}
+        .videoCard:hover .thumbOverlay {
+            opacity: 1;
+        }
 
-.videoCard:hover .thumbOverlay {
-    opacity: 1;
-}
+        .playBtn {
+            border: none;
+            background: rgba(229,9,20,0.9);
+            color: #fff;
+            font-size: 14px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
 
-.playBtn {
-    border: none;
-    background: rgba(229,9,20,0.9);
-    color: #fff;
-    font-size: 14px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    font-weight: 600;
-}
+        .playBtn:hover {
+            background: #e50914;
+        }
 
-.playBtn:hover {
-    background: #e50914;
-}
+        .hero {
+            position: relative;
+            width: 100%;
+            height: 280px;
+            border-radius: 14px;
+            overflow: hidden;
+            margin-bottom: 24px;
+            background: #000;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
 
-.hero {
-    position: relative;
-    width: 100%;
-    height: 280px;
-    border-radius: 14px;
-    overflow: hidden;
-    margin-bottom: 24px;
-    background: #000;
-    border: 1px solid rgba(255,255,255,0.08);
-}
+        .hero img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.65;
+            transition: transform 0.25s ease, opacity 0.25s ease;
+        }
 
-.hero img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0.65;
-    transition: transform 0.25s ease, opacity 0.25s ease;
-}
+        .heroOverlay {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            padding: 24px;
+        }
 
-.heroOverlay {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    padding: 24px;
-}
+        .hero:hover img {
+            transform: scale(1.05);
+            opacity: 0.85;
+        }
 
-.hero:hover img {
-    transform: scale(1.05);
-    opacity: 0.85;
-}
+        .hero:hover .heroPlayBtn {
+            background: #e50914;
+            transform: scale(1.05);
+        }
 
-.hero:hover .heroPlayBtn {
-    background: #e50914;
-    transform: scale(1.05);
-}
+        .heroPlayBtn {
+            transition: transform 0.18s ease, background 0.18s ease;
+        }
 
-.heroPlayBtn {
-    transition: transform 0.18s ease, background 0.18s ease;
-}
+        .heroTitle {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
 
-.heroTitle {
-    font-size: 28px;
-    font-weight: 700;
-    margin-bottom: 6px;
-}
+        .heroMeta {
+            font-size: 14px;
+            color: var(--muted);
+        }
 
-.heroMeta {
-    font-size: 14px;
-    color: var(--muted);
-}
+        .heroActions {
+            margin-top: 14px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
 
-.heroActions {
-    margin-top: 14px;
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
+        .heroPlayBtn {
+            border: none;
+            background: rgba(229,9,20,0.95);
+            color: #fff;
+            font-size: 14px;
+            padding: 10px 16px;
+            border-radius: 999px;
+            font-weight: 700;
+            cursor: pointer;
+        }
 
-.heroPlayBtn {
-    border: none;
-    background: rgba(229,9,20,0.95);
-    color: #fff;
-    font-size: 14px;
-    padding: 10px 16px;
-    border-radius: 999px;
-    font-weight: 700;
-    cursor: pointer;
-}
+        .heroPlayBtn:hover {
+            background: #e50914;
+        }
 
-.heroPlayBtn:hover {
-    background: #e50914;
-}
+        .heroPlayHint {
+            font-size: 12px;
+            color: var(--muted);
+        }
 
-.heroPlayHint {
-    font-size: 12px;
-    color: var(--muted);
-}
-
-</style>
+    </style>
 </head>
 
 <body>
@@ -295,6 +319,14 @@
     </div>
 
     <!--<p class="muted">FastAPI: <code>/api/videos</code>, Static: <code>/media/videos/*</code></p>-->
+
+    <div id="continueSection" class="card continueSection" style="display:none;">
+        <div class="sectionHead">
+            <h3 class="sectionTitle">Continue Watching</h3>
+            <span id="continueStatus" class="muted"></span>
+        </div>
+        <div id="continueGrid" class="grid"></div>
+    </div>
 
     <div class="row">
         <div class="card" style="min-width:320px; flex: 1;">
@@ -316,6 +348,42 @@
         const $heroTitle = document.getElementById("heroTitle");
         const $heroMeta = document.getElementById("heroMeta");
         const $heroPlayBtn = document.getElementById("heroPlayBtn");
+        const $continueSection = document.getElementById("continueSection");
+        const $continueGrid = document.getElementById("continueGrid");
+        const $continueStatus = document.getElementById("continueStatus");
+
+        const LS_PREFIX = "aflix:progress:";
+        function lsKey(filename) {
+            return LS_PREFIX + filename;
+        }
+
+        function loadProgress(filename) {
+            try {
+                const raw = localStorage.getItem(lsKey(filename));
+                if (!raw) return null;
+                const obj = JSON.parse(raw);
+                if (!obj || typeof obj !== "object") return null;
+                return obj;
+            } catch {
+                return null;
+            }
+        }
+
+        function progressPct(t, d) {
+            const tt = Number(t || 0);
+            const dd = Number(d || 0);
+            if (!Number.isFinite(tt) || !Number.isFinite(dd) || dd <= 0) return 0;
+            return Math.max(0, Math.min(1, tt / dd));
+        }
+
+        function shouldShowContinue(p, d) {
+            if (!p) return false;
+            const t = Number(p.t || 0);
+            const dd = Number(d || p.d || 0);
+            if (!Number.isFinite(t) || t < 5) return false;
+            if (!Number.isFinite(dd) || dd <= 0) return true;
+            return t < Math.max(0, dd - 3);
+        }
 
         function formatDuration(seconds) {
             const s = Number(seconds);
@@ -335,6 +403,110 @@
             return formatDuration(dur);
         }
 
+        function createVideoCard(v) {
+            const card = document.createElement("div");
+            card.className = "videoCard";
+
+            const thumb = document.createElement("div");
+            thumb.className = "thumb";
+
+            const img = document.createElement("img");
+            const safeFile = (v.filename || "");
+            const base = safeFile.replace(/\.[^.]+$/, "");
+            const thumbUrl = base
+                ? `/media/thumbs/${encodeURIComponent(base)}.jpg`
+                : `/media/thumbs/default.jpg`;
+
+            img.src = thumbUrl;
+            img.alt = safeFile || "video";
+            img.loading = "lazy";
+            img.onerror = () => {
+                if (img.src.indexOf("/media/thumbs/default.jpg") === -1) {
+                    img.src = "/media/thumbs/default.jpg";
+                }
+            };
+            thumb.appendChild(img);
+
+            const durText = getDurationText(v);
+            if (durText) {
+                const badge = document.createElement("div");
+                badge.className = "durationBadge";
+                badge.textContent = durText;
+                thumb.appendChild(badge);
+            }
+
+            const p = loadProgress(v.filename);
+            const pct = progressPct(p && p.t, v.duration ?? p?.d);
+            const showProgress = shouldShowContinue(p, v.duration ?? p?.d) && pct > 0.02;
+
+            const progressWrap = document.createElement("div");
+            progressWrap.className = "progressWrap";
+            const progressBar = document.createElement("div");
+            progressBar.className = "progressBar";
+            progressBar.style.width = `${Math.round(pct * 100)}%`;
+            progressWrap.style.display = showProgress ? "block" : "none";
+            progressWrap.appendChild(progressBar);
+            thumb.appendChild(progressWrap);
+
+            const overlay = document.createElement("div");
+            overlay.className = "thumbOverlay";
+
+            const playBtn = document.createElement("button");
+            playBtn.className = "playBtn";
+            playBtn.textContent = "▶ Play";
+            playBtn.onclick = (e) => {
+                e.stopPropagation();
+                playVideo(v);
+            };
+            overlay.appendChild(playBtn);
+            thumb.appendChild(overlay);
+
+            const info = document.createElement("div");
+            info.className = "videoInfo";
+
+            const title = document.createElement("div");
+            title.className = "videoTitle";
+            title.textContent = v.filename;
+
+            const meta = document.createElement("div");
+            meta.className = "videoMeta";
+            const cardDur = getDurationText(v);
+            meta.textContent = cardDur ? `Video #${v.id} · ${cardDur}` : `Video #${v.id}`;
+
+            info.appendChild(title);
+            info.appendChild(meta);
+            card.appendChild(thumb);
+            card.appendChild(info);
+            card.onclick = () => playVideo(v);
+            return card;
+        }
+
+        function renderContinue(items) {
+            const enriched = items
+                .map(v => {
+                    const p = loadProgress(v.filename);
+                    const d = Number(v.duration ?? p?.d ?? 0);
+                    const t = Number(p?.t ?? 0);
+                    return { v, p, d, t, updated: Number(p?.updated ?? 0) };
+                })
+                .filter(x => shouldShowContinue(x.p, x.d));
+
+            if (!enriched.length) {
+                $continueSection.style.display = "none";
+                $continueGrid.innerHTML = "";
+                $continueStatus.textContent = "";
+                return;
+            }
+
+            enriched.sort((a, b) => b.updated - a.updated);
+            $continueSection.style.display = "block";
+            $continueStatus.textContent = `${enriched.length}개`;
+            $continueGrid.innerHTML = "";
+            for (const x of enriched) {
+                $continueGrid.appendChild(createVideoCard(x.v));
+            }
+        }
+
         async function refreshList() {
             $listStatus.textContent = "loading...";
             $grid.innerHTML = "";
@@ -342,6 +514,7 @@
             try {
                 const res = await fetch("/api/videos");
                 const items = await res.json();
+                renderContinue(items);
 
                 if (!Array.isArray(items) || items.length === 0) {
                     $grid.innerHTML = "<div class='muted'>업로드된 영상이 없습니다.</div>";
@@ -380,75 +553,7 @@
                 }
 
                 for (const v of items) {
-                    const card = document.createElement("div");
-                    card.className = "videoCard";
-
-                    const thumb = document.createElement("div");
-                    thumb.className = "thumb";
-
-                    // thumbnail path convention: data/thumbs/<basename>.jpg, fallback to default
-                    const img = document.createElement("img");
-                    const safeFile = (v.filename || "");
-                    const base = safeFile.replace(/\.[^.]+$/, "");
-                    const thumbUrl = base
-                        ? `/media/thumbs/${encodeURIComponent(base)}.jpg`
-                        : `/media/thumbs/default.jpg`;
-
-                    img.src = thumbUrl;
-                    img.alt = safeFile || "video";
-                    img.loading = "lazy";
-                    img.onerror = () => {
-                        if (img.src.indexOf("/media/thumbs/default.jpg") === -1) {
-                            img.src = "/media/thumbs/default.jpg";
-                        }
-                    };
-
-                    thumb.appendChild(img);
-
-                    const durText = getDurationText(v);
-                    if (durText) {
-                        const badge = document.createElement("div");
-                        badge.className = "durationBadge";
-                        badge.textContent = durText;
-                        thumb.appendChild(badge);
-                    }
-
-                    const overlay = document.createElement("div");
-                    overlay.className = "thumbOverlay";
-
-                    const playBtn = document.createElement("button");
-                    playBtn.className = "playBtn";
-                    playBtn.textContent = "▶ Play";
-
-                    playBtn.onclick = (e) => {
-                        e.stopPropagation();
-                        playVideo(v);
-                    };
-
-                    overlay.appendChild(playBtn);
-                    thumb.appendChild(overlay);
-
-                    const info = document.createElement("div");
-                    info.className = "videoInfo";
-
-                    const title = document.createElement("div");
-                    title.className = "videoTitle";
-                    title.textContent = v.filename;
-
-                    const meta = document.createElement("div");
-                    meta.className = "videoMeta";
-                    const cardDur = getDurationText(v);
-                    meta.textContent = cardDur ? `Video #${v.id} · ${cardDur}` : `Video #${v.id}`;
-
-                    info.appendChild(title);
-                    info.appendChild(meta);
-
-                    card.appendChild(thumb);
-                    card.appendChild(info);
-
-                    card.onclick = () => playVideo(v);
-
-                    $grid.appendChild(card);
+                    $grid.appendChild(createVideoCard(v));
                 }
 
                 $listStatus.textContent = `${items.length}개`;
