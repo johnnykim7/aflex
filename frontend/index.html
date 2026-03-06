@@ -499,10 +499,12 @@
             }
 
             enriched.sort((a, b) => b.updated - a.updated);
+            const visible = enriched.slice(0, 10);
+
             $continueSection.style.display = "block";
-            $continueStatus.textContent = `${enriched.length}개`;
+            $continueStatus.textContent = `${visible.length} / ${enriched.length}개`;
             $continueGrid.innerHTML = "";
-            for (const x of enriched) {
+            for (const x of visible) {
                 $continueGrid.appendChild(createVideoCard(x.v));
             }
         }
