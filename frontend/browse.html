@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AFLIX Browse</title>
+
+<style>
+
+body {
+  margin:0;
+  background:#000;
+  color:#fff;
+  font-family:system-ui, -apple-system, sans-serif;
+}
+
+header {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:18px 40px;
+  border-bottom:1px solid rgba(255,255,255,0.08);
+}
+
+.logo {
+  font-weight:800;
+  letter-spacing:2px;
+  cursor:pointer;
+}
+
+nav a {
+  color:#fff;
+  text-decoration:none;
+  margin:0 14px;
+  font-size:14px;
+  opacity:.8;
+}
+
+nav a:hover {
+  opacity:1;
+}
+
+.container {
+  max-width:1200px;
+  margin:40px auto;
+  padding:0 40px;
+}
+
+h1 {
+  font-size:28px;
+  margin-bottom:24px;
+}
+
+.grid {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:20px;
+}
+
+.card {
+  display:block;
+  border-radius:10px;
+  overflow:hidden;
+  background:#111;
+  border:1px solid rgba(255,255,255,0.1);
+  transition:transform .2s ease, box-shadow .2s ease;
+}
+
+.card:hover {
+  transform:translateY(-4px);
+  box-shadow:0 14px 28px rgba(0,0,0,0.5);
+}
+
+.thumbWrap {
+  position:relative;
+  aspect-ratio:16/9;
+  overflow:hidden;
+  background:#111;
+}
+
+.thumbWrap img,
+.thumbWrap video {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.cardBody {
+  padding:12px;
+  font-size:14px;
+  font-weight:600;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo" onclick="location.href='/'">AFLIX</div>
+
+  <nav>
+    <a href="/browse?category=originals">BROWSE</a>
+    <a href="/browse?category=awards">AWARDS</a>
+    <a href="/browse?category=creative">CREATORS</a>
+  </nav>
+
+  <div>
+    <button style="padding:6px 12px;border-radius:4px;border:none">PRIME ACCESS</button>
+  </div>
+</header>
+
+<div class="container">
+
+<h1 id="title">BROWSE</h1>
+
+<div id="grid" class="grid"></div>
+
+</div>
+
+<script>
+
+const grid = document.getElementById("grid")
+const title = document.getElementById("title")
+
+function getQueryCategory(){
+  const url = new URL(location.href)
+  return url.searchParams.get("category")
+}
+
+function getThumbnail(video){
+  if(video.thumbnail) return video.thumbnail
+
+  const base = video.filename.replace(/\.[^.]+$/,'')
+  return `/media/thumbs/${encodeURIComponent(base)}.jpg`
+}
+
+function createCard(video){
+
+  const card = document.createElement("a")
+
+  card.className = "card"
+
+  card.href = `/watch.html?file=${encodeURIComponent(video.filename)}&category=${video.category}`
+
+  card.innerHTML = `
+
+    <div class="thumbWrap">
+
+      <img src="${getThumbnail(video)}" />
+
+    </div>
+
+    <div class="cardBody">${video.filename}</div>
+
+  `
+
+  const wrap = card.querySelector(".thumbWrap")
+
+  let previewVideo
+
+  wrap.addEventListener("mouseenter",()=>{
+
+    if(previewVideo) return
+
+    previewVideo = document.createElement("video")
+
+    previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`
+
+    previewVideo.muted = true
+
+    previewVideo.loop = true
+
+    previewVideo.autoplay = true
+
+    previewVideo.playsInline = true
+
+    previewVideo.preload = "auto"
+
+    previewVideo.controls = false
+
+    previewVideo.setAttribute("muted", "")
+
+    previewVideo.setAttribute("playsinline", "")
+
+    wrap.innerHTML = ""
+
+    wrap.appendChild(previewVideo)
+
+    const restoreThumb = () => {
+      previewVideo?.pause()
+      previewVideo = null
+      wrap.innerHTML = `<img src="${getThumbnail(video)}" />`
+    }
+
+    previewVideo.addEventListener("loadeddata", () => {
+      if (!previewVideo) return
+      previewVideo.play().catch(() => {
+        restoreThumb()
+      })
+    }, { once: true })
+
+    previewVideo.addEventListener("error", () => {
+      restoreThumb()
+    }, { once: true })
+
+  })
+
+  wrap.addEventListener("mouseleave",()=>{
+
+    previewVideo?.pause()
+
+    previewVideo = null
+
+    wrap.innerHTML = `<img src="${getThumbnail(video)}" />`
+
+  })
+
+  return card
+
+}
+
+async function loadVideos(){
+
+  const res = await fetch("/api/videos")
+
+  const items = await res.json()
+
+  const category = getQueryCategory()
+
+  let list = items
+
+  if(category){
+
+    list = items.filter(v=>v.category === category)
+
+    title.textContent = category.toUpperCase()
+
+  }
+
+  grid.innerHTML = ""
+
+  list.forEach(video=>{
+
+    grid.appendChild(createCard(video))
+
+  })
+
+}
+
+loadVideos()
+
+</script>
+
+</body>
+</html>
