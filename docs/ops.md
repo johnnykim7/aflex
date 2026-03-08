@@ -6,9 +6,14 @@ Ubuntu server requirements
 - python3
 - ffmpeg
 
-Future deployment steps will include:
+Production deployment (current)
 
-- nginx reverse proxy
+- GitHub Actions on self-hosted runner (`realchoi`, `ec2`) deploys `frontend/` to `~/realchoi.com/aflix`
+- Nginx virtual host `aflix.realchoi.com` serves from `/home/syc211569/realchoi.com/aflix`
+
+Future deployment steps
+
+- nginx reverse proxy for backend API
 - systemd backend service
 - media storage configuration
 
