@@ -353,6 +353,12 @@
   const BLANK_THUMB = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
   const LS_PREFIX = "aflix:progress:";
 
+  function escapeHtml(str) {
+    const d = document.createElement("div");
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
   function getThumbnailUrl(video) {
     if (video && video.thumbnail) return video.thumbnail;
     if (video && video.filename) {
@@ -441,10 +447,10 @@
       card.href = href;
       card.innerHTML = `
         <div class="continueThumbWrap">
-          <img class="continueThumb" src="${getThumbnailUrl(item.video)}" alt="${item.video.filename}" onerror="this.onerror=null;this.src='${FALLBACK_THUMB}';" />
+          <img class="continueThumb" src="${getThumbnailUrl(item.video)}" alt="${escapeHtml(item.video.filename)}" onerror="this.onerror=null;this.src='${FALLBACK_THUMB}';" />
         </div>
         <div class="continueBody">
-          <div class="continueName">${item.video.filename}</div>
+          <div class="continueName">${escapeHtml(item.video.filename)}</div>
           <div class="continueBar"><div class="continueFill" style="width:${ratio}%;"></div></div>
           <div class="continueInfo">
             <span>${formatTime(item.progress.t)}</span>
