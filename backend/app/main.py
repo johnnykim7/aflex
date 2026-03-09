@@ -196,19 +196,19 @@ def upload_video(
     thumb_generated = generate_thumbnail(filepath)
     duration = get_video_duration_seconds(filepath)
 
-    conn = get_conn()
-    cur = conn.cursor()
-
     category = (category or "originals").strip().lower()
 
-    cur.execute(
-        "INSERT INTO videos (filename, path, category, duration) VALUES (?, ?, ?, ?)",
-        (safe_name, str(filepath), category, duration),
-    )
-
-    conn.commit()
-    video_id = cur.lastrowid
-    conn.close()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO videos (filename, path, category, duration) VALUES (?, ?, ?, ?)",
+            (safe_name, str(filepath), category, duration),
+        )
+        conn.commit()
+        video_id = cur.lastrowid
+    finally:
+        conn.close()
 
     return {
         "id": video_id,
@@ -223,11 +223,12 @@ def upload_video(
 @app.get("/api/videos")
 def list_videos():
     conn = get_conn()
-    cur = conn.cursor()
-
-    cur.execute("SELECT id, filename, path, category, duration, created_at FROM videos ORDER BY id DESC")
-    rows = cur.fetchall()
-    conn.close()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id, filename, path, category, duration, created_at FROM videos ORDER BY id DESC")
+        rows = cur.fetchall()
+    finally:
+        conn.close()
 
     result = []
     for row in rows:
