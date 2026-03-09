@@ -24,6 +24,8 @@ MAX_UPLOAD_BYTES = int(os.environ.get("AFLIX_MAX_UPLOAD_MB", "500")) * 1024 * 10
 
 # ffmpeg is optional (used for thumbnail generation). If it's not installed,
 # uploads should still succeed.
+VALID_CATEGORIES = {"originals", "awards", "creative"}
+
 FFMPEG_BIN = shutil.which("ffmpeg")
 FFPROBE_BIN = shutil.which("ffprobe")
 
@@ -157,6 +159,13 @@ def upload_video(
     if UPLOAD_KEY and x_upload_key != UPLOAD_KEY:
         raise HTTPException(status_code=403, detail="Invalid or missing upload key")
 
+    category = (category or "originals").strip().lower()
+    if category not in VALID_CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid category. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}",
+        )
+
     # Sanitize filename: strip directory components to prevent path traversal
     safe_name = Path(file.filename).name if file.filename else ""
     if not safe_name:
@@ -195,8 +204,6 @@ def upload_video(
 
     thumb_generated = generate_thumbnail(filepath)
     duration = get_video_duration_seconds(filepath)
-
-    category = (category or "originals").strip().lower()
 
     conn = get_conn()
     try:
