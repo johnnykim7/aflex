@@ -585,6 +585,7 @@ nav a:hover{opacity:1}
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script src="/frontend/shared.js"></script>
 <script>
 const grid = document.getElementById("grid");
@@ -769,6 +770,7 @@ function createCard(video){
   const infoBtn = card.querySelector(".overlayBtn.info");
   const initialThumb = `<img src="${getThumbnail(video)}" alt="${escapeHtml(video.filename)}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}<div class="cardOverlay"><div class="overlayActions"><button class="overlayBtn play" type="button">▶ Play</button><button class="overlayBtn info" type="button">ℹ Info</button></div></div>`;
   let previewVideo = null;
+  let previewHls = null;
   let hoverTimer = null;
 
   playBtn.addEventListener("click", (e) => {
@@ -788,7 +790,6 @@ function createCard(video){
 
     hoverTimer = setTimeout(()=>{
       previewVideo = document.createElement("video");
-      previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`;
       previewVideo.muted = true;
       previewVideo.loop = true;
       previewVideo.autoplay = true;
@@ -803,9 +804,35 @@ function createCard(video){
 
       wrap.appendChild(previewVideo);
 
-      previewVideo.addEventListener("loadeddata", () => {
-        previewVideo?.play().catch(()=>{});
-      }, { once: true });
+      // Use HLS 360p stream for preview if available
+      const hlsUrl = video.hls_url;
+      const hls360Url = hlsUrl ? hlsUrl.replace("master.m3u8", "360p/index.m3u8") : null;
+
+      if (hls360Url && typeof Hls !== "undefined" && Hls.isSupported()) {
+        previewHls = new Hls({ startLevel: 0 });
+        previewHls.loadSource(hls360Url);
+        previewHls.attachMedia(previewVideo);
+        previewHls.on(Hls.Events.MANIFEST_PARSED, () => {
+          previewVideo?.play().catch(()=>{});
+        });
+        previewHls.on(Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) {
+            previewHls?.destroy();
+            previewHls = null;
+            previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`;
+          }
+        });
+      } else if (hls360Url && previewVideo.canPlayType("application/vnd.apple.mpegurl")) {
+        previewVideo.src = hls360Url;
+        previewVideo.addEventListener("loadeddata", () => {
+          previewVideo?.play().catch(()=>{});
+        }, { once: true });
+      } else {
+        previewVideo.src = `/media/videos/${encodeURIComponent(video.filename)}`;
+        previewVideo.addEventListener("loadeddata", () => {
+          previewVideo?.play().catch(()=>{});
+        }, { once: true });
+      }
 
     }, 900);
   });
@@ -815,6 +842,11 @@ function createCard(video){
     if (hoverTimer) {
       clearTimeout(hoverTimer);
       hoverTimer = null;
+    }
+
+    if (previewHls) {
+      previewHls.destroy();
+      previewHls = null;
     }
 
     previewVideo?.pause();

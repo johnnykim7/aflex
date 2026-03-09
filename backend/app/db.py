@@ -27,6 +27,7 @@ def init_db():
                 path TEXT,
                 category TEXT,
                 duration INTEGER,
+                hls_path TEXT,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
             """
@@ -41,6 +42,12 @@ def init_db():
         # Ensure duration column exists for older databases
         try:
             cur.execute("ALTER TABLE videos ADD COLUMN duration INTEGER")
+        except sqlite3.OperationalError:
+            pass
+
+        # Ensure hls_path column exists for older databases
+        try:
+            cur.execute("ALTER TABLE videos ADD COLUMN hls_path TEXT")
         except sqlite3.OperationalError:
             pass
 
