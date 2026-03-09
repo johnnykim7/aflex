@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - aflix-data:/app/data
+    environment:
+      - AFLIX_UPLOAD_KEY=${AFLIX_UPLOAD_KEY:-}
+      - AFLIX_MAX_UPLOAD_MB=${AFLIX_MAX_UPLOAD_MB:-500}
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${AFLIX_PORT:-80}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend:/frontend:ro
+      - aflix-data:/data:ro
+    depends_on:
+      - app
+
+volumes:
+  aflix-data:
