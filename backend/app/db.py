@@ -16,32 +16,34 @@ def get_conn():
 
 def init_db():
     conn = get_conn()
-    cur = conn.cursor()
+    try:
+        cur = conn.cursor()
 
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS videos (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT,
-            path TEXT,
-            category TEXT,
-            duration INTEGER,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS videos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT,
+                path TEXT,
+                category TEXT,
+                duration INTEGER,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+            """
         )
-        """
-    )
 
-    # Ensure category column exists for older databases
-    try:
-        cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
-    except sqlite3.OperationalError:
-        pass
+        # Ensure category column exists for older databases
+        try:
+            cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
+        except sqlite3.OperationalError:
+            pass
 
-    # Ensure duration column exists for older databases
-    try:
-        cur.execute("ALTER TABLE videos ADD COLUMN duration INTEGER")
-    except sqlite3.OperationalError:
-        pass
+        # Ensure duration column exists for older databases
+        try:
+            cur.execute("ALTER TABLE videos ADD COLUMN duration INTEGER")
+        except sqlite3.OperationalError:
+            pass
 
-    conn.commit()
-    conn.close()
+        conn.commit()
+    finally:
+        conn.close()
