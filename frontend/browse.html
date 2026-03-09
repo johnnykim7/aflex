@@ -585,6 +585,7 @@ nav a:hover{opacity:1}
   </div>
 </div>
 
+<script src="/frontend/shared.js"></script>
 <script>
 const grid = document.getElementById("grid");
 const listStatus = document.getElementById("listStatus");
@@ -607,14 +608,6 @@ const detailPlayBtn = document.getElementById("detailPlayBtn");
 const detailCategoryBtn = document.getElementById("detailCategoryBtn");
 const detailClose = document.getElementById("detailClose");
 
-const LS_PREFIX = "aflix:progress:";
-
-function escapeHtml(str){
-  const d = document.createElement("div");
-  d.textContent = str;
-  return d.innerHTML;
-}
-
 function getQueryCategory(){
   const url = new URL(location.href);
   return (url.searchParams.get("category") || "").toLowerCase();
@@ -629,29 +622,8 @@ function formatCategoryLabel(category){
   return map[category] || "ALL";
 }
 
-function getThumbnail(video){
-  if (video.thumbnail) return video.thumbnail;
-  const base = String(video.filename || "").replace(/\.[^.]+$/, "");
-  return base ? `/media/thumbs/${encodeURIComponent(base)}.jpg` : "/media/thumbs/default.jpg";
-}
-
-function getDurationText(video){
-  const total = Math.max(0, Math.floor(Number(video?.duration) || 0));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function formatTime(seconds){
-  const total = Math.max(0, Math.floor(Number(seconds) || 0));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
+// getThumbnail is an alias for getThumbnailUrl from shared.js
+const getThumbnail = getThumbnailUrl;
 
 function playVideo(video){
   if (!video?.filename) return;
@@ -702,35 +674,6 @@ function openDetailModal(video){
 
   modalBackdrop.classList.add("show");
   modalBackdrop.setAttribute("aria-hidden", "false");
-}
-
-function shouldShowContinue(progress){
-  if (!progress) return false;
-  const t = Number(progress.t) || 0;
-  const d = Number(progress.d) || 0;
-  if (t < 5) return false;
-  if (d > 0 && (t / d) >= 0.95) return false;
-  return true;
-}
-
-function readContinueWatching(){
-  const items = [];
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
-    if (!key || !key.startsWith(LS_PREFIX)) continue;
-    try {
-      const raw = localStorage.getItem(key);
-      const progress = raw ? JSON.parse(raw) : null;
-      if (!shouldShowContinue(progress)) continue;
-      items.push({
-        filename: key.slice(LS_PREFIX.length),
-        progress,
-        updated: Number(progress.updated) || 0,
-      });
-    } catch (_) {}
-  }
-  items.sort((a, b) => b.updated - a.updated);
-  return items;
 }
 
 function renderContinueWatching(items){
