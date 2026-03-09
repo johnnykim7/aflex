@@ -186,7 +186,17 @@ def upload_video(
 ):
     if UPLOAD_KEY and x_upload_key != UPLOAD_KEY:
         raise HTTPException(status_code=403, detail="Invalid or missing upload key")
-    filepath = VIDEO_DIR / file.filename
+
+    # Sanitize filename: strip directory components to prevent path traversal
+    safe_name = Path(file.filename).name if file.filename else ""
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    filepath = VIDEO_DIR / safe_name
+
+    # Verify resolved path is still inside VIDEO_DIR
+    if not filepath.resolve().is_relative_to(VIDEO_DIR.resolve()):
+        raise HTTPException(status_code=400, detail="Invalid filename")
 
     with open(filepath, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
@@ -201,7 +211,7 @@ def upload_video(
 
     cur.execute(
         "INSERT INTO videos (filename, path, category) VALUES (?, ?, ?)",
-        (file.filename, str(filepath), category),
+        (safe_name, str(filepath), category),
     )
 
     conn.commit()
@@ -210,10 +220,10 @@ def upload_video(
 
     return {
         "id": video_id,
-        "filename": file.filename,
+        "filename": safe_name,
         "category": category,
         "duration": duration,
-        "url": f"/media/videos/{file.filename}",
+        "url": f"/media/videos/{safe_name}",
         "thumbnail": (f"/media/thumbs/{filepath.stem}.jpg" if thumb_generated else None),
     }
 

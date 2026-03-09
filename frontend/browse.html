@@ -609,6 +609,12 @@ const detailClose = document.getElementById("detailClose");
 
 const LS_PREFIX = "aflix:progress:";
 
+function escapeHtml(str){
+  const d = document.createElement("div");
+  d.textContent = str;
+  return d.innerHTML;
+}
+
 function getQueryCategory(){
   const url = new URL(location.href);
   return (url.searchParams.get("category") || "").toLowerCase();
@@ -663,7 +669,7 @@ function getCategoryBrowseUrl(category){
 function buildDetailDescription(video){
   const categoryLabel = formatCategoryLabel(String(video?.category || "").toLowerCase());
   const durationText = getDurationText(video);
-  return `${video.filename} 콘텐츠 정보입니다. ${categoryLabel} 카테고리에 포함되어 있으며${durationText ? ` 러닝타임은 ${durationText}입니다.` : ""} 지금 재생하거나 같은 카테고리의 다른 콘텐츠를 둘러볼 수 있습니다.`;
+  return `${escapeHtml(video.filename)} 콘텐츠 정보입니다. ${categoryLabel} 카테고리에 포함되어 있으며${durationText ? ` 러닝타임은 ${durationText}입니다.` : ""} 지금 재생하거나 같은 카테고리의 다른 콘텐츠를 둘러볼 수 있습니다.`;
 }
 
 function closeDetailModal(){
@@ -765,11 +771,11 @@ function renderContinueWatching(items){
     card.href = href;
     card.innerHTML = `
       <div class="continueThumbWrap">
-        <img class="continueThumb" src="${getThumbnail(item.video)}" alt="${item.video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+        <img class="continueThumb" src="${getThumbnail(item.video)}" alt="${escapeHtml(item.video.filename)}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
         ${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}
       </div>
       <div class="continueBody">
-        <div class="continueName">${item.video.filename}</div>
+        <div class="continueName">${escapeHtml(item.video.filename)}</div>
         <div class="progressBar"><div class="progressFill" style="width:${ratio}%;"></div></div>
         <div class="continueInfo">
           <span>${formatTime(item.progress.t)}</span>
@@ -800,7 +806,7 @@ function createCard(video){
 
   card.innerHTML = `
     <div class="thumbWrap">
-      <img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+      <img src="${getThumbnail(video)}" alt="${escapeHtml(video.filename)}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
       ${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}
       <div class="cardOverlay">
         <div class="overlayActions">
@@ -810,7 +816,7 @@ function createCard(video){
       </div>
     </div>
     <div class="cardBody">
-      <div class="cardName">${video.filename}</div>
+      <div class="cardName">${escapeHtml(video.filename)}</div>
       <div class="cardMeta">Video #${video.id}${durationText ? ` · ${durationText}` : ""}</div>
     </div>
   `;
@@ -818,7 +824,7 @@ function createCard(video){
   const wrap = card.querySelector(".thumbWrap");
   const playBtn = card.querySelector(".overlayBtn.play");
   const infoBtn = card.querySelector(".overlayBtn.info");
-  const initialThumb = `<img src="${getThumbnail(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}<div class="cardOverlay"><div class="overlayActions"><button class="overlayBtn play" type="button">▶ Play</button><button class="overlayBtn info" type="button">ℹ Info</button></div></div>`;
+  const initialThumb = `<img src="${getThumbnail(video)}" alt="${escapeHtml(video.filename)}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />${durationText ? `<span class="durationBadge">${durationText}</span>` : ""}<div class="cardOverlay"><div class="overlayActions"><button class="overlayBtn play" type="button">▶ Play</button><button class="overlayBtn info" type="button">ℹ Info</button></div></div>`;
   let previewVideo = null;
   let hoverTimer = null;
 
