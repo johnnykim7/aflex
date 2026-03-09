@@ -19,6 +19,9 @@ DB_PATH = BASE_DIR / "data" / "aflix.db"
 # When empty or unset, upload auth is disabled (open access).
 UPLOAD_KEY = os.environ.get("AFLIX_UPLOAD_KEY", "")
 
+# Maximum upload file size (default 500MB). Override with AFLIX_MAX_UPLOAD_MB env var.
+MAX_UPLOAD_BYTES = int(os.environ.get("AFLIX_MAX_UPLOAD_MB", "500")) * 1024 * 1024
+
 # ffmpeg is optional (used for thumbnail generation). If it's not installed,
 # uploads should still succeed.
 FFMPEG_BIN = shutil.which("ffmpeg")
@@ -198,8 +201,30 @@ def upload_video(
     if not filepath.resolve().is_relative_to(VIDEO_DIR.resolve()):
         raise HTTPException(status_code=400, detail="Invalid filename")
 
-    with open(filepath, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    # Stream file to disk with size limit check
+    total_size = 0
+    chunk_size = 1024 * 1024  # 1MB chunks
+    try:
+        with open(filepath, "wb") as buffer:
+            while True:
+                chunk = file.file.read(chunk_size)
+                if not chunk:
+                    break
+                total_size += len(chunk)
+                if total_size > MAX_UPLOAD_BYTES:
+                    buffer.close()
+                    filepath.unlink(missing_ok=True)
+                    max_mb = MAX_UPLOAD_BYTES // (1024 * 1024)
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File too large. Maximum size is {max_mb}MB",
+                    )
+                buffer.write(chunk)
+    except HTTPException:
+        raise
+    except Exception as e:
+        filepath.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail=f"Upload failed: {e}")
 
     thumb_generated = generate_thumbnail(filepath)
     duration = get_video_duration_seconds(filepath)
