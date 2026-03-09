@@ -417,6 +417,15 @@
       return d.innerHTML;
     }
 
+    let _cachedVideos = null;
+    async function fetchVideos() {
+      if (_cachedVideos) return _cachedVideos;
+      const res = await fetch("/api/videos");
+      const items = await res.json();
+      if (Array.isArray(items)) _cachedVideos = items;
+      return _cachedVideos || [];
+    }
+
     function showToast(msg) {
       toast.textContent = msg;
       setTimeout(() => {
@@ -455,9 +464,8 @@
 
     async function loadNextVideo(filename) {
       try {
-        const res = await fetch("/api/videos");
-        const items = await res.json();
-        if (!Array.isArray(items) || !items.length) return null;
+        const items = await fetchVideos();
+        if (!items.length) return null;
 
         const current = items.find(v => v.filename === filename);
         if (!current) return null;
@@ -545,9 +553,8 @@
 
     async function renderRelatedVideos(filename) {
       try {
-        const res = await fetch("/api/videos");
-        const items = await res.json();
-        if (!Array.isArray(items) || !items.length) {
+        const items = await fetchVideos();
+        if (!items.length) {
           hideRelatedSection();
           return;
         }
