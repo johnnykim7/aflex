@@ -411,6 +411,12 @@
     const relatedMeta = document.getElementById("relatedMeta");
     const relatedGrid = document.getElementById("relatedGrid");
 
+    function escapeHtml(str) {
+      const d = document.createElement("div");
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
     function showToast(msg) {
       toast.textContent = msg;
       setTimeout(() => {
@@ -578,11 +584,11 @@
           card.href = `/watch.html?file=${encodeURIComponent(video.filename)}${video.category ? `&category=${encodeURIComponent(video.category)}` : ""}`;
           card.innerHTML = `
             <div class="relatedThumbWrap">
-              <img class="relatedThumb" src="${getThumbnailUrl(video)}" alt="${video.filename}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
+              <img class="relatedThumb" src="${getThumbnailUrl(video)}" alt="${escapeHtml(video.filename)}" onerror="this.onerror=null;this.src='/media/thumbs/default.jpg';" />
               ${durationText ? `<span class="relatedDuration">${durationText}</span>` : ""}
             </div>
             <div class="relatedBody">
-              <div class="relatedName">${video.filename}</div>
+              <div class="relatedName">${escapeHtml(video.filename)}</div>
               <div class="relatedSub">${String(video.category || "").toUpperCase()}</div>
             </div>
           `;
