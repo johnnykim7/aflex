@@ -87,6 +87,7 @@ def init_db():
             filename TEXT,
             path TEXT,
             category TEXT,
+            duration INTEGER,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
         """
@@ -95,6 +96,12 @@ def init_db():
     # Ensure category column exists for older databases
     try:
         cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
+    except sqlite3.OperationalError:
+        pass
+
+    # Ensure duration column exists for older databases
+    try:
+        cur.execute("ALTER TABLE videos ADD COLUMN duration INTEGER")
     except sqlite3.OperationalError:
         pass
 
@@ -235,8 +242,8 @@ def upload_video(
     category = (category or "originals").strip().lower()
 
     cur.execute(
-        "INSERT INTO videos (filename, path, category) VALUES (?, ?, ?)",
-        (safe_name, str(filepath), category),
+        "INSERT INTO videos (filename, path, category, duration) VALUES (?, ?, ?, ?)",
+        (safe_name, str(filepath), category, duration),
     )
 
     conn.commit()
@@ -258,7 +265,7 @@ def list_videos():
     conn = get_conn()
     cur = conn.cursor()
 
-    cur.execute("SELECT id, filename, path, category, created_at FROM videos ORDER BY id DESC")
+    cur.execute("SELECT id, filename, path, category, duration, created_at FROM videos ORDER BY id DESC")
     rows = cur.fetchall()
     conn.close()
 
@@ -270,7 +277,7 @@ def list_videos():
                 "id": row["id"],
                 "filename": row["filename"],
                 "category": row["category"],
-                "duration": get_video_duration_seconds(Path(row["path"])),
+                "duration": row["duration"],
                 "created_at": row["created_at"],
                 "url": f"/media/videos/{row['filename']}",
                 "thumbnail": f"/media/thumbs/{Path(row['filename']).stem}.jpg" if thumb_file.exists() else None,
