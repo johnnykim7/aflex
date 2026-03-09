@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,7 +39,16 @@ FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 THUMB_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="AFLIX Demo API", version="0.1.0")
+ALLOWED_EXTENSIONS = {".mp4", ".webm", ".mov", ".avi", ".mkv"}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="AFLIX Demo API", version="0.1.0", lifespan=lifespan)
 app.mount("/media", StaticFiles(directory=str(BASE_DIR / "data")), name="media")
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
@@ -69,11 +80,6 @@ def index_page():
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-@app.on_event("startup")
-def startup():
-    init_db()
 
 
 def get_video_duration_seconds(filepath: Path) -> Optional[int]:
@@ -171,7 +177,22 @@ def upload_video(
     if not safe_name:
         raise HTTPException(status_code=400, detail="Invalid filename")
 
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type: {ext}. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    # Avoid overwriting existing files by adding a numeric suffix
     filepath = VIDEO_DIR / safe_name
+    if filepath.exists():
+        stem = Path(safe_name).stem
+        counter = 1
+        while filepath.exists():
+            safe_name = f"{stem}_{counter}{ext}"
+            filepath = VIDEO_DIR / safe_name
+            counter += 1
 
     # Verify resolved path is still inside VIDEO_DIR
     if not filepath.resolve().is_relative_to(VIDEO_DIR.resolve()):
