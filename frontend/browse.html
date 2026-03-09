@@ -836,46 +836,54 @@ async function loadVideos(){
   listStatus.textContent = "loading...";
   grid.innerHTML = "";
 
-  const res = await fetch("/api/videos");
-  const allItems = await res.json();
-  const category = getQueryCategory();
-  const label = formatCategoryLabel(category);
+  try {
+    const res = await fetch("/api/videos");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const allItems = await res.json();
+    const category = getQueryCategory();
+    const label = formatCategoryLabel(category);
 
-  const items = category
-    ? allItems.filter(v => String(v.category || "").toLowerCase() === category)
-    : allItems;
+    const items = category
+      ? allItems.filter(v => String(v.category || "").toLowerCase() === category)
+      : allItems;
 
-  document.title = category ? `AFLIX Browse · ${label}` : "AFLIX Browse";
-  titleIndicator.textContent = `CURRENT CATEGORY · ${label}`;
+    document.title = category ? `AFLIX Browse · ${label}` : "AFLIX Browse";
+    titleIndicator.textContent = `CURRENT CATEGORY · ${label}`;
 
-  renderContinueWatching(items);
+    renderContinueWatching(items);
 
-  if (!items.length) {
+    if (!items.length) {
+      hero.style.display = "none";
+      listStatus.textContent = "";
+      grid.innerHTML = `<div class="empty">${label} 카테고리 영상이 없습니다.</div>`;
+      return;
+    }
+
+    const heroVideo = items[0];
+    const heroThumb = getThumbnail(heroVideo);
+    const heroDuration = getDurationText(heroVideo);
+
+    heroImg.src = heroThumb;
+    heroTitle.textContent = heroVideo.filename;
+    heroMeta.textContent = `${label} · Video #${heroVideo.id}${heroDuration ? ` · ${heroDuration}` : ""}`;
+    hero.onclick = () => playVideo(heroVideo);
+    heroPlayBtn.onclick = (e) => {
+      e.stopPropagation();
+      playVideo(heroVideo);
+    };
+    hero.style.display = "block";
+
+    listStatus.textContent = category ? `${label} · ${items.length}개` : `${items.length}개`;
+    grid.innerHTML = "";
+    items.forEach(video => {
+      grid.appendChild(createCard(video));
+    });
+  } catch (e) {
+    console.error("Failed to load videos", e);
     hero.style.display = "none";
     listStatus.textContent = "";
-    grid.innerHTML = `<div class="empty">${label} 카테고리 영상이 없습니다.</div>`;
-    return;
+    grid.innerHTML = '<div class="empty">영상 목록을 불러올 수 없습니다.</div>';
   }
-
-  const heroVideo = items[0];
-  const heroThumb = getThumbnail(heroVideo);
-  const heroDuration = getDurationText(heroVideo);
-
-  heroImg.src = heroThumb;
-  heroTitle.textContent = heroVideo.filename;
-  heroMeta.textContent = `${label} · Video #${heroVideo.id}${heroDuration ? ` · ${heroDuration}` : ""}`;
-  hero.onclick = () => playVideo(heroVideo);
-  heroPlayBtn.onclick = (e) => {
-    e.stopPropagation();
-    playVideo(heroVideo);
-  };
-  hero.style.display = "block";
-
-  listStatus.textContent = category ? `${label} · ${items.length}개` : `${items.length}개`;
-  grid.innerHTML = "";
-  items.forEach(video => {
-    grid.appendChild(createCard(video));
-  });
 }
 
 refreshBtn.addEventListener("click", loadVideos);
