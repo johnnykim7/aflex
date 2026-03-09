@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -14,6 +14,10 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 VIDEO_DIR = BASE_DIR / "data" / "videos"
 THUMB_DIR = BASE_DIR / "data" / "thumbs"
 DB_PATH = BASE_DIR / "data" / "aflix.db"
+
+# Upload API key — set AFLIX_UPLOAD_KEY env var to require authentication.
+# When empty or unset, upload auth is disabled (open access).
+UPLOAD_KEY = os.environ.get("AFLIX_UPLOAD_KEY", "")
 
 # ffmpeg is optional (used for thumbnail generation). If it's not installed,
 # uploads should still succeed.
@@ -175,7 +179,14 @@ def generate_thumbnail(filepath: Path) -> bool:
 
 
 @app.post("/api/videos")
-def upload_video(file: UploadFile = File(...), category: str = Form("originals")):
+def upload_video(
+    file: UploadFile = File(...),
+    category: str = Form("originals"),
+    x_upload_key: str = Header(None),
+):
+    if UPLOAD_KEY and x_upload_key != UPLOAD_KEY:
+        raise HTTPException(status_code=403, detail="Invalid or missing upload key")
+
     # Sanitize filename: strip directory components to prevent path traversal
     safe_name = Path(file.filename).name if file.filename else ""
     if not safe_name:

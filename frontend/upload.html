@@ -104,6 +104,10 @@ button:hover{
 
 <div class="card">
 <h3>영상 업로드</h3>
+<label for="uploadKey" class="muted">업로드 키 (서버에 AFLIX_UPLOAD_KEY가 설정된 경우 필요)</label>
+<div style="height:8px"></div>
+<input id="uploadKey" type="password" placeholder="Upload key" style="padding:10px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:#111; color:#e6e6e6; min-width:220px;" />
+<div style="height:12px"></div>
 <label for="category" class="muted">카테고리</label>
 <div style="height:8px"></div>
 <select id="category" style="padding:10px 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:#111; color:#e6e6e6; min-width:220px;">
@@ -131,6 +135,7 @@ button:hover{
 
 const $file = document.getElementById("file");
 const $uploadBtn = document.getElementById("uploadBtn");
+const $uploadKey = document.getElementById("uploadKey");
 const $category = document.getElementById("category");
 const $status = document.getElementById("status");
 const $refreshBtn = document.getElementById("refreshBtn");
@@ -156,10 +161,20 @@ async function upload(){
 
     try{
 
+        const headers = {};
+        const key = ($uploadKey.value || "").trim();
+        if(key) headers["x-upload-key"] = key;
+
         const res = await fetch("/api/videos",{
             method:"POST",
+            headers,
             body:form
         });
+
+        if(res.status === 403){
+            $status.textContent = "인증 실패: 업로드 키를 확인하세요";
+            return;
+        }
 
         if(!res.ok){
             throw new Error("upload failed");
