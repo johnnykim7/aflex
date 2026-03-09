@@ -3,17 +3,17 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import shutil
-import sqlite3
 import os
 import subprocess
 from typing import Optional
+
+from backend.app.db import get_conn, init_db
 
 # Resolve paths relative to the repo root (so it works no matter where uvicorn is launched from)
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 VIDEO_DIR = BASE_DIR / "data" / "videos"
 THUMB_DIR = BASE_DIR / "data" / "thumbs"
-DB_PATH = BASE_DIR / "data" / "aflix.db"
 
 # Upload API key — set AFLIX_UPLOAD_KEY env var to require authentication.
 # When empty or unset, upload auth is disabled (open access).
@@ -34,7 +34,6 @@ FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 THUMB_DIR.mkdir(parents=True, exist_ok=True)
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="AFLIX Demo API", version="0.1.0")
 app.mount("/media", StaticFiles(directory=str(BASE_DIR / "data")), name="media")
@@ -68,45 +67,6 @@ def index_page():
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-def get_conn():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def init_db():
-    conn = get_conn()
-    cur = conn.cursor()
-
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS videos (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT,
-            path TEXT,
-            category TEXT,
-            duration INTEGER,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
-
-    # Ensure category column exists for older databases
-    try:
-        cur.execute("ALTER TABLE videos ADD COLUMN category TEXT")
-    except sqlite3.OperationalError:
-        pass
-
-    # Ensure duration column exists for older databases
-    try:
-        cur.execute("ALTER TABLE videos ADD COLUMN duration INTEGER")
-    except sqlite3.OperationalError:
-        pass
-
-    conn.commit()
-    conn.close()
 
 
 @app.on_event("startup")
