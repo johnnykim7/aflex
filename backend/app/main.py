@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 VIDEO_DIR = BASE_DIR / "data" / "videos"
 THUMB_DIR = BASE_DIR / "data" / "thumbs"
+HLS_DIR = BASE_DIR / "data" / "hls"
 
 # Upload API key — set AFLIX_UPLOAD_KEY env var to require authentication.
 # When empty or unset, upload auth is disabled (open access).
@@ -38,6 +39,7 @@ FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 THUMB_DIR.mkdir(parents=True, exist_ok=True)
+HLS_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".mp4", ".webm", ".mov", ".avi", ".mkv"}
 
@@ -156,6 +158,85 @@ def generate_thumbnail(filepath: Path) -> bool:
         return False
 
 
+def generate_hls(filepath: Path) -> Optional[str]:
+    """Transcode video into HLS segments at 360p and 720p with a master playlist.
+
+    Returns the relative HLS directory name (e.g. 'myvideo') or None on failure.
+    """
+    if not FFMPEG_BIN:
+        return None
+
+    stem = filepath.stem
+    hls_out = HLS_DIR / stem
+    hls_out.mkdir(parents=True, exist_ok=True)
+
+    # Define renditions: (name, height, video_bitrate, audio_bitrate)
+    renditions = [
+        ("360p", 360, "800k", "96k"),
+        ("720p", 720, "2500k", "128k"),
+    ]
+
+    playlist_entries = []
+
+    for name, height, vbr, abr in renditions:
+        rendition_dir = hls_out / name
+        rendition_dir.mkdir(parents=True, exist_ok=True)
+        playlist_path = rendition_dir / "index.m3u8"
+        segment_pattern = str(rendition_dir / "seg_%03d.ts")
+
+        try:
+            res = subprocess.run(
+                [
+                    FFMPEG_BIN,
+                    "-y",
+                    "-i", str(filepath),
+                    "-vf", f"scale=-2:{height}",
+                    "-c:v", "libx264",
+                    "-preset", "fast",
+                    "-b:v", vbr,
+                    "-c:a", "aac",
+                    "-b:a", abr,
+                    "-f", "hls",
+                    "-hls_time", "6",
+                    "-hls_list_size", "0",
+                    "-hls_segment_filename", segment_pattern,
+                    str(playlist_path),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            if res.returncode != 0:
+                print(f"[hls] ffmpeg {name} failed for {filepath}: {res.stderr}")
+                continue
+            if not playlist_path.exists():
+                continue
+
+            # Bandwidth in bits/s (approximate from video + audio bitrate)
+            vbr_int = int(vbr.replace("k", "")) * 1000
+            abr_int = int(abr.replace("k", "")) * 1000
+            bandwidth = vbr_int + abr_int
+            playlist_entries.append(
+                f"#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={height}p,NAME=\"{name}\"\n"
+                f"{name}/index.m3u8"
+            )
+        except Exception as e:
+            print(f"[hls] hls generation error for {filepath} ({name}): {e}")
+            continue
+
+    if not playlist_entries:
+        return None
+
+    # Write master playlist
+    master = hls_out / "master.m3u8"
+    master.write_text(
+        "#EXTM3U\n" + "\n".join(playlist_entries) + "\n",
+        encoding="utf-8",
+    )
+
+    return stem
+
+
 @app.post("/api/videos")
 def upload_video(
     file: UploadFile = File(...),
@@ -225,13 +306,14 @@ def upload_video(
 
     thumb_generated = generate_thumbnail(filepath)
     duration = get_video_duration_seconds(filepath)
+    hls_stem = generate_hls(filepath)
 
     conn = get_conn()
     try:
         cur = conn.cursor()
         cur.execute(
-            "INSERT INTO videos (filename, path, category, duration) VALUES (?, ?, ?, ?)",
-            (safe_name, str(filepath), category, duration),
+            "INSERT INTO videos (filename, path, category, duration, hls_path) VALUES (?, ?, ?, ?, ?)",
+            (safe_name, str(filepath), category, duration, hls_stem),
         )
         conn.commit()
         video_id = cur.lastrowid
@@ -245,6 +327,7 @@ def upload_video(
         "duration": duration,
         "url": f"/media/videos/{safe_name}",
         "thumbnail": (f"/media/thumbs/{filepath.stem}.jpg" if thumb_generated else None),
+        "hls_url": f"/media/hls/{hls_stem}/master.m3u8" if hls_stem else None,
     }
 
 
@@ -253,7 +336,7 @@ def list_videos():
     conn = get_conn()
     try:
         cur = conn.cursor()
-        cur.execute("SELECT id, filename, path, category, duration, created_at FROM videos ORDER BY id DESC")
+        cur.execute("SELECT id, filename, path, category, duration, hls_path, created_at FROM videos ORDER BY id DESC")
         rows = cur.fetchall()
     finally:
         conn.close()
@@ -261,6 +344,7 @@ def list_videos():
     result = []
     for row in rows:
         thumb_file = THUMB_DIR / f"{Path(row['filename']).stem}.jpg"
+        hls_path = row["hls_path"]
         result.append(
             {
                 "id": row["id"],
@@ -270,6 +354,7 @@ def list_videos():
                 "created_at": row["created_at"],
                 "url": f"/media/videos/{row['filename']}",
                 "thumbnail": f"/media/thumbs/{Path(row['filename']).stem}.jpg" if thumb_file.exists() else None,
+                "hls_url": f"/media/hls/{hls_path}/master.m3u8" if hls_path else None,
             }
         )
 

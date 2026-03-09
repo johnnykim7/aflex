@@ -328,6 +328,35 @@
 
     .miniBtn:active { transform: translateY(1px); }
 
+    .qualityWrap {
+      display: none;
+      padding: 0 14px 10px;
+    }
+
+    .qualityWrap.show {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .qualityLabel {
+      font-size: 12px;
+      color: var(--muted2);
+      white-space: nowrap;
+    }
+
+    .qualitySelect {
+      background: rgba(255, 255, 255, 0.10);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
     @media (min-width: 768px) {
       .container { padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
       .brand { font-size: 18px; }
@@ -362,6 +391,13 @@
         <button id="btnCopyLink">링크 복사</button>
       </div>
 
+      <div id="qualityWrap" class="qualityWrap">
+        <span class="qualityLabel">화질:</span>
+        <select id="qualitySelect" class="qualitySelect">
+          <option value="-1">자동</option>
+        </select>
+      </div>
+
       <div id="resumeRow" class="toast" style="display:none; margin-top:10px;">
         <span id="resumeText"></span>
         <button id="btnResume" class="miniBtn" style="margin-left:10px;">처음부터</button>
@@ -390,6 +426,7 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
   <script src="/frontend/shared.js"></script>
   <script>
     const player = document.getElementById("player");
@@ -646,6 +683,71 @@
       hideRelatedSection();
     }
 
+    let hlsInstance = null;
+    let currentQuality = -1; // -1 = auto
+
+    function attachHls(hlsUrl, fallbackSrc) {
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (hlsUrl && Hls.isSupported()) {
+        const hls = new Hls({ startLevel: -1 });
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(player);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          buildQualitySelector(hls);
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            console.warn("[hls] fatal error, falling back to direct src");
+            hls.destroy();
+            hlsInstance = null;
+            player.src = fallbackSrc;
+          }
+        });
+        hlsInstance = hls;
+        return;
+      }
+
+      // Safari native HLS or no HLS available
+      if (hlsUrl && player.canPlayType("application/vnd.apple.mpegurl")) {
+        player.src = hlsUrl;
+        return;
+      }
+
+      // Fallback to direct video
+      player.src = fallbackSrc;
+    }
+
+    function buildQualitySelector(hls) {
+      const qualityWrap = document.getElementById("qualityWrap");
+      const qualitySelect = document.getElementById("qualitySelect");
+      if (!hls || !hls.levels || hls.levels.length < 2) {
+        qualityWrap.classList.remove("show");
+        return;
+      }
+
+      qualitySelect.innerHTML = '<option value="-1">자동</option>';
+      hls.levels.forEach((level, i) => {
+        const h = level.height || "?";
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `${h}p`;
+        qualitySelect.appendChild(opt);
+      });
+
+      qualitySelect.value = String(currentQuality);
+      qualityWrap.classList.add("show");
+
+      qualitySelect.onchange = () => {
+        const val = parseInt(qualitySelect.value, 10);
+        currentQuality = val;
+        hls.currentLevel = val; // -1 = auto
+      };
+    }
+
     function setLoadedState(filename) {
       const src = `/media/videos/${encodeURIComponent(filename)}`;
 
@@ -653,7 +755,15 @@
       const base = filename.replace(/\.[^./\\]+$/, "");
       const thumb = `/media/thumbs/${encodeURIComponent(base)}.jpg`;
 
-      player.src = src;
+      // Try to find HLS URL from API
+      fetchVideos().then(items => {
+        const video = items.find(v => v.filename === filename);
+        const hlsUrl = video?.hls_url || null;
+        attachHls(hlsUrl, src);
+      }).catch(() => {
+        player.src = src;
+      });
+
       player.poster = thumb;
       title.textContent = filename;
       sub.textContent = `재생 파일: ${filename}`;
