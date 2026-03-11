@@ -119,6 +119,188 @@ export async function editConcat(params: {
   return res.json();
 }
 
+// ---- Advanced Editing API ----
+
+export interface VideoInfo {
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  codec: string;
+  has_audio: boolean;
+  bitrate: number;
+  size: number;
+}
+
+export async function getVideoInfo(filename: string): Promise<VideoInfo> {
+  const res = await fetch(`/api/edit/video-info/${encodeURIComponent(filename)}`);
+  if (!res.ok) throw new Error('Failed to get video info');
+  return res.json();
+}
+
+export async function editSpeed(params: {
+  filename: string;
+  speed: number;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/speed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Speed change failed');
+  return res.json();
+}
+
+export async function editColor(params: {
+  filename: string;
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  gamma?: number;
+  temperature?: number;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/color', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Color adjust failed');
+  return res.json();
+}
+
+export async function editFilter(params: {
+  filename: string;
+  preset: string;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Filter failed');
+  return res.json();
+}
+
+export async function getFilterPresets(): Promise<Record<string, string>> {
+  const res = await fetch('/api/edit/filter-presets');
+  if (!res.ok) throw new Error('Failed to get presets');
+  return res.json();
+}
+
+export async function editFade(params: {
+  filename: string;
+  fade_in?: number;
+  fade_out?: number;
+  fade_color?: string;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/fade', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Fade failed');
+  return res.json();
+}
+
+export async function editCrop(params: {
+  filename: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/crop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Crop failed');
+  return res.json();
+}
+
+export async function editResize(params: {
+  filename: string;
+  width: number;
+  height: number;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/resize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Resize failed');
+  return res.json();
+}
+
+export async function editTransform(params: {
+  filename: string;
+  rotate?: number;
+  flip_h?: boolean;
+  flip_v?: boolean;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/transform', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Transform failed');
+  return res.json();
+}
+
+export async function editAudio(params: {
+  filename: string;
+  volume?: number;
+  mute?: boolean;
+  fade_in?: number;
+  fade_out?: number;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/audio', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Audio adjust failed');
+  return res.json();
+}
+
+export async function editReverse(params: {
+  filename: string;
+  include_audio?: boolean;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/reverse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Reverse failed');
+  return res.json();
+}
+
+export async function editBoomerang(params: {
+  filename: string;
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/boomerang', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Boomerang failed');
+  return res.json();
+}
+
+export async function editPipeline(params: {
+  filename: string;
+  operations: Record<string, unknown>[];
+}): Promise<{ filename: string }> {
+  const res = await fetch('/api/edit/pipeline', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Pipeline failed');
+  return res.json();
+}
+
 export async function publishToCreative(filename: string): Promise<Video> {
   const res = await fetch('/api/edit/publish', {
     method: 'POST',

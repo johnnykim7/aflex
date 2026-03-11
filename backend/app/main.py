@@ -12,7 +12,13 @@ from typing import Optional
 
 from backend.app.db import get_conn, init_db
 from backend.app.runway import generate_video, get_task_status, download_output
-from backend.app.editing import trim_video, add_text_overlay, concat_videos
+from backend.app.editing import (
+    trim_video, add_text_overlay, concat_videos,
+    change_speed, color_adjust, apply_filter_preset, get_available_presets,
+    add_fade, crop_video, resize_video, transform_video,
+    adjust_audio, reverse_video, boomerang_video,
+    apply_edit_pipeline, get_video_info,
+)
 
 # Resolve paths relative to the repo root (so it works no matter where uvicorn is launched from)
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -494,6 +500,75 @@ class ConcatRequest(BaseModel):
     filenames: list[str]
 
 
+class SpeedRequest(BaseModel):
+    filename: str
+    speed: float
+
+
+class ColorRequest(BaseModel):
+    filename: str
+    brightness: float = 0.0
+    contrast: float = 1.0
+    saturation: float = 1.0
+    gamma: float = 1.0
+    temperature: float = 0.0
+
+
+class FilterPresetRequest(BaseModel):
+    filename: str
+    preset: str
+
+
+class FadeRequest(BaseModel):
+    filename: str
+    fade_in: float = 0.0
+    fade_out: float = 0.0
+    fade_color: str = "black"
+
+
+class CropRequest(BaseModel):
+    filename: str
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+class ResizeRequest(BaseModel):
+    filename: str
+    width: int
+    height: int
+
+
+class TransformRequest(BaseModel):
+    filename: str
+    rotate: int = 0
+    flip_h: bool = False
+    flip_v: bool = False
+
+
+class AudioRequest(BaseModel):
+    filename: str
+    volume: float = 1.0
+    mute: bool = False
+    fade_in: float = 0.0
+    fade_out: float = 0.0
+
+
+class ReverseRequest(BaseModel):
+    filename: str
+    include_audio: bool = False
+
+
+class BoomerangRequest(BaseModel):
+    filename: str
+
+
+class PipelineRequest(BaseModel):
+    filename: str
+    operations: list[dict]
+
+
 class PublishRequest(BaseModel):
     filename: str
 
@@ -546,6 +621,149 @@ def api_concat(req: ConcatRequest):
     paths = [_validate_video_filename(f) for f in req.filenames]
     try:
         result = concat_videos(paths, VIDEO_DIR)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/edit/video-info/{filename}")
+def api_video_info(filename: str):
+    filepath = _validate_video_filename(filename)
+    try:
+        info = get_video_info(filepath)
+        return info
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/speed")
+def api_speed(req: SpeedRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = change_speed(filepath, VIDEO_DIR, req.speed)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/color")
+def api_color(req: ColorRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = color_adjust(
+            filepath, VIDEO_DIR,
+            brightness=req.brightness,
+            contrast=req.contrast,
+            saturation=req.saturation,
+            gamma=req.gamma,
+            temperature=req.temperature,
+        )
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/filter")
+def api_filter(req: FilterPresetRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = apply_filter_preset(filepath, VIDEO_DIR, req.preset)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/edit/filter-presets")
+def api_filter_presets():
+    return get_available_presets()
+
+
+@app.post("/api/edit/fade")
+def api_fade(req: FadeRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = add_fade(filepath, VIDEO_DIR, fade_in=req.fade_in, fade_out=req.fade_out, fade_color=req.fade_color)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/crop")
+def api_crop(req: CropRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = crop_video(filepath, VIDEO_DIR, req.x, req.y, req.width, req.height)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/resize")
+def api_resize(req: ResizeRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = resize_video(filepath, VIDEO_DIR, req.width, req.height)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/transform")
+def api_transform(req: TransformRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = transform_video(filepath, VIDEO_DIR, rotate=req.rotate, flip_h=req.flip_h, flip_v=req.flip_v)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/audio")
+def api_audio(req: AudioRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = adjust_audio(filepath, VIDEO_DIR, volume=req.volume, mute=req.mute, fade_in=req.fade_in, fade_out=req.fade_out)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/reverse")
+def api_reverse(req: ReverseRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = reverse_video(filepath, VIDEO_DIR, include_audio=req.include_audio)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/boomerang")
+def api_boomerang(req: BoomerangRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = boomerang_video(filepath, VIDEO_DIR)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/pipeline")
+def api_pipeline(req: PipelineRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = apply_edit_pipeline(filepath, VIDEO_DIR, req.operations)
         generate_thumbnail(result)
         return {"filename": result.name}
     except (RuntimeError, ValueError) as e:
