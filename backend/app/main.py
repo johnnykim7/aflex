@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, Form, Header, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from pathlib import Path
 import shutil
 import os
@@ -10,6 +11,8 @@ import subprocess
 from typing import Optional
 
 from backend.app.db import get_conn, init_db
+from backend.app.runway import generate_video, get_task_status, download_output
+from backend.app.editing import trim_video, add_text_overlay, concat_videos
 
 # Resolve paths relative to the repo root (so it works no matter where uvicorn is launched from)
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -37,6 +40,9 @@ FRONTEND_INDEX = FRONTEND_DIR / "index.html"
 FRONTEND_BROWSE = FRONTEND_DIR / "browse.html"
 FRONTEND_LANDING = FRONTEND_DIR / "landing.html"
 
+# React frontend (built with Vite)
+REACT_DIR = BASE_DIR / "frontend-react" / "dist"
+
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 THUMB_DIR.mkdir(parents=True, exist_ok=True)
 HLS_DIR.mkdir(parents=True, exist_ok=True)
@@ -52,30 +58,55 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AFLIX Demo API", version="0.1.0", lifespan=lifespan)
 app.mount("/media", StaticFiles(directory=str(BASE_DIR / "data")), name="media")
+
+# Serve React build if available, otherwise fall back to legacy HTML frontend
+if REACT_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=str(REACT_DIR / "assets")), name="react-assets")
+
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
+
+
+def _serve_react_or_legacy(legacy_file: Path):
+    """Serve React index.html if build exists, otherwise legacy HTML."""
+    react_index = REACT_DIR / "index.html"
+    if react_index.exists():
+        return FileResponse(react_index)
+    return FileResponse(legacy_file)
 
 
 @app.get("/", include_in_schema=False)
 def home():
-    # Serve landing page
-    return FileResponse(FRONTEND_LANDING)
+    return _serve_react_or_legacy(FRONTEND_LANDING)
+
+
+@app.get("/watch", include_in_schema=False)
+def watch_react():
+    """React watch route"""
+    return _serve_react_or_legacy(FRONTEND_LANDING)
 
 
 @app.get("/watch.html", include_in_schema=False)
 def watch_page():
-    # Convenience: allow /watch.html?file=... to work
     return FileResponse(FRONTEND_DIR / "watch.html")
 
 
 @app.get("/browse", include_in_schema=False)
 def browse_page():
-    # Serve the browse page with hover preview
-    return FileResponse(FRONTEND_BROWSE)
+    return _serve_react_or_legacy(FRONTEND_BROWSE)
+
+
+@app.get("/upload", include_in_schema=False)
+def upload_page():
+    return _serve_react_or_legacy(FRONTEND_DIR / "upload.html")
+
+
+@app.get("/studio", include_in_schema=False)
+def studio_page():
+    return _serve_react_or_legacy(FRONTEND_LANDING)
 
 
 @app.get("/index.html", include_in_schema=False)
 def index_page():
-    # Backward compatibility
     return RedirectResponse(url="/browse")
 
 
@@ -359,3 +390,195 @@ def list_videos():
         )
 
     return result
+
+
+# ──────────────────────────────────────────
+# Runway AI Video Generation API
+# ──────────────────────────────────────────
+
+class RunwayGenerateRequest(BaseModel):
+    prompt: str
+    image_url: Optional[str] = None
+    duration: int = 5
+    ratio: str = "16:9"
+
+
+@app.post("/api/runway/generate")
+def runway_generate(req: RunwayGenerateRequest):
+    try:
+        task = generate_video(
+            prompt=req.prompt,
+            image_url=req.image_url,
+            duration=req.duration,
+            ratio=req.ratio,
+        )
+        return {
+            "id": task.get("id", ""),
+            "status": task.get("status", "PENDING"),
+        }
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/runway/status/{task_id}")
+def runway_status(task_id: str):
+    try:
+        status = get_task_status(task_id)
+        return {
+            "id": status.get("id", task_id),
+            "status": status.get("status", "PENDING"),
+            "output": status.get("output"),
+            "failure": status.get("failure"),
+            "progress": status.get("progress"),
+        }
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/runway/download/{task_id}")
+def runway_download(task_id: str):
+    try:
+        status = get_task_status(task_id)
+        if status.get("status") != "SUCCEEDED":
+            raise HTTPException(status_code=400, detail="Task not completed yet")
+
+        output_urls = status.get("output", [])
+        if not output_urls:
+            raise HTTPException(status_code=400, detail="No output available")
+
+        output_url = output_urls[0]
+        filename = f"runway_{task_id}.mp4"
+        dest_path = VIDEO_DIR / filename
+
+        # Avoid overwriting
+        if dest_path.exists():
+            counter = 1
+            while dest_path.exists():
+                filename = f"runway_{task_id}_{counter}.mp4"
+                dest_path = VIDEO_DIR / filename
+                counter += 1
+
+        download_output(output_url, str(dest_path))
+
+        # Generate thumbnail
+        generate_thumbnail(dest_path)
+
+        return {"filename": filename, "path": str(dest_path)}
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ──────────────────────────────────────────
+# Video Editing API
+# ──────────────────────────────────────────
+
+class TrimRequest(BaseModel):
+    filename: str
+    start: float
+    end: float
+
+
+class OverlayRequest(BaseModel):
+    filename: str
+    text: str
+    position: str = "bottom"
+    font_size: int = 48
+    color: str = "white"
+    start: Optional[float] = None
+    end: Optional[float] = None
+
+
+class ConcatRequest(BaseModel):
+    filenames: list[str]
+
+
+class PublishRequest(BaseModel):
+    filename: str
+
+
+def _validate_video_filename(filename: str) -> Path:
+    """Validate a filename refers to a real video in VIDEO_DIR."""
+    safe_name = Path(filename).name
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    filepath = VIDEO_DIR / safe_name
+    if not filepath.exists():
+        raise HTTPException(status_code=404, detail=f"Video not found: {safe_name}")
+    if not filepath.resolve().is_relative_to(VIDEO_DIR.resolve()):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    return filepath
+
+
+@app.post("/api/edit/trim")
+def api_trim(req: TrimRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = trim_video(filepath, VIDEO_DIR, req.start, req.end)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/overlay")
+def api_overlay(req: OverlayRequest):
+    filepath = _validate_video_filename(req.filename)
+    try:
+        result = add_text_overlay(
+            filepath, VIDEO_DIR,
+            text=req.text,
+            position=req.position,
+            font_size=req.font_size,
+            color=req.color,
+            start=req.start,
+            end=req.end,
+        )
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/concat")
+def api_concat(req: ConcatRequest):
+    paths = [_validate_video_filename(f) for f in req.filenames]
+    try:
+        result = concat_videos(paths, VIDEO_DIR)
+        generate_thumbnail(result)
+        return {"filename": result.name}
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/publish")
+def api_publish(req: PublishRequest):
+    """Publish a video to the CREATIVE category — creates DB record + HLS conversion."""
+    filepath = _validate_video_filename(req.filename)
+
+    duration = get_video_duration_seconds(filepath)
+    thumb_generated = generate_thumbnail(filepath)
+    hls_stem = generate_hls(filepath)
+
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO videos (filename, path, category, duration, hls_path) VALUES (?, ?, ?, ?, ?)",
+            (filepath.name, str(filepath), "creative", duration, hls_stem),
+        )
+        conn.commit()
+        video_id = cur.lastrowid
+    finally:
+        conn.close()
+
+    return {
+        "id": video_id,
+        "filename": filepath.name,
+        "category": "creative",
+        "duration": duration,
+        "url": f"/media/videos/{filepath.name}",
+        "thumbnail": f"/media/thumbs/{filepath.stem}.jpg" if thumb_generated else None,
+        "hls_url": f"/media/hls/{hls_stem}/master.m3u8" if hls_stem else None,
+    }
