@@ -8,6 +8,7 @@ services:
       - AFLIX_UPLOAD_KEY=${AFLIX_UPLOAD_KEY:-}
       - AFLIX_MAX_UPLOAD_MB=${AFLIX_MAX_UPLOAD_MB:-500}
       - AFLIX_WORKERS=${AFLIX_WORKERS:-1}
+      - RUNWAY_API_KEY=${RUNWAY_API_KEY:-}
     expose:
       - "8000"
     command: >

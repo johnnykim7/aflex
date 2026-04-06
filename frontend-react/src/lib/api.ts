@@ -301,6 +301,61 @@ export async function editPipeline(params: {
   return res.json();
 }
 
+// ---- Face Swap API ----
+
+export interface FaceSwapResult {
+  filename: string;
+  artist_id: string;
+  artist_name: string;
+  mode: string;
+  blend: number;
+  mock: boolean;
+}
+
+export interface DemoArtist {
+  id: string;
+  name: string;
+  gender: string;
+  style: string;
+  image?: string;
+}
+
+export async function faceSwap(params: {
+  filename: string;
+  artist_id: string;
+  mode?: string;
+  blend?: number;
+}): Promise<FaceSwapResult> {
+  const res = await fetch('/api/edit/faceswap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Face swap failed');
+  return res.json();
+}
+
+export async function fetchArtists(): Promise<DemoArtist[]> {
+  const res = await fetch('/api/artists');
+  if (!res.ok) throw new Error('Failed to fetch artists');
+  return res.json();
+}
+
+// ---- Seed API ----
+
+export async function seedSamples(): Promise<{ created: string[]; total: number }> {
+  const res = await fetch('/api/seed/samples', { method: 'POST' });
+  if (!res.ok) throw new Error('Seed failed');
+  invalidateCache();
+  return res.json();
+}
+
+export async function seedProjects(): Promise<{ created: number }> {
+  const res = await fetch('/api/seed/projects', { method: 'POST' });
+  if (!res.ok) throw new Error('Seed projects failed');
+  return res.json();
+}
+
 export async function publishToCreative(filename: string): Promise<Video> {
   const res = await fetch('/api/edit/publish', {
     method: 'POST',
@@ -309,5 +364,134 @@ export async function publishToCreative(filename: string): Promise<Video> {
   });
   if (!res.ok) throw new Error('Publish failed');
   invalidateCache();
+  return res.json();
+}
+
+// ---- v3 Project API ----
+
+import type { Project, WorkflowData, Asset, Job } from './types';
+
+export async function fetchProjects(): Promise<Project[]> {
+  const res = await fetch('/api/projects');
+  if (!res.ok) throw new Error('Failed to fetch projects');
+  return res.json();
+}
+
+export async function createProject(title: string, description?: string): Promise<Project> {
+  const res = await fetch('/api/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, description }),
+  });
+  if (!res.ok) throw new Error('Failed to create project');
+  return res.json();
+}
+
+export async function fetchProject(id: number): Promise<Project> {
+  const res = await fetch(`/api/projects/${id}`);
+  if (!res.ok) throw new Error('Failed to fetch project');
+  return res.json();
+}
+
+export async function updateProject(
+  id: number,
+  data: Partial<Pick<Project, 'title' | 'description'>>,
+): Promise<Project> {
+  const res = await fetch(`/api/projects/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Failed to update project');
+  return res.json();
+}
+
+export async function deleteProject(id: number): Promise<void> {
+  const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete project');
+}
+
+export async function fetchWorkflow(projectId: number): Promise<WorkflowData> {
+  const res = await fetch(`/api/projects/${projectId}/workflow`);
+  if (!res.ok) throw new Error('Failed to fetch workflow');
+  return res.json();
+}
+
+export async function saveWorkflow(projectId: number, data: WorkflowData): Promise<void> {
+  const res = await fetch(`/api/projects/${projectId}/workflow`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  });
+  if (!res.ok) throw new Error('Failed to save workflow');
+}
+
+// ---- v3 Asset API ----
+
+export async function fetchAssets(params?: {
+  type?: string;
+  sort?: string;
+  limit?: number;
+}): Promise<Asset[]> {
+  const sp = new URLSearchParams();
+  if (params?.type) sp.set('type', params.type);
+  if (params?.sort) sp.set('sort', params.sort);
+  if (params?.limit) sp.set('limit', String(params.limit));
+  const qs = sp.toString();
+  const res = await fetch(`/api/assets${qs ? `?${qs}` : ''}`);
+  if (!res.ok) throw new Error('Failed to fetch assets');
+  return res.json();
+}
+
+export async function uploadAsset(file: File, projectId?: number): Promise<Asset> {
+  const form = new FormData();
+  form.append('file', file);
+  if (projectId != null) form.append('project_id', String(projectId));
+  const res = await fetch('/api/assets', { method: 'POST', body: form });
+  if (!res.ok) throw new Error('Failed to upload asset');
+  return res.json();
+}
+
+export async function deleteAsset(id: number): Promise<void> {
+  const res = await fetch(`/api/assets/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete asset');
+}
+
+export async function fetchProjectAssets(projectId: number): Promise<Asset[]> {
+  const res = await fetch(`/api/projects/${projectId}/assets`);
+  if (!res.ok) throw new Error('Failed to fetch project assets');
+  return res.json();
+}
+
+// ---- v3 Job API ----
+
+export async function createJob(projectId: number): Promise<Job> {
+  const res = await fetch(`/api/projects/${projectId}/jobs`, { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to create job');
+  return res.json();
+}
+
+export async function fetchJob(jobId: number): Promise<Job> {
+  const res = await fetch(`/api/jobs/${jobId}`);
+  if (!res.ok) throw new Error('Failed to fetch job');
+  return res.json();
+}
+
+export async function cancelJob(jobId: number): Promise<void> {
+  const res = await fetch(`/api/jobs/${jobId}/cancel`, { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to cancel job');
+}
+
+export async function fetchProjectJobs(projectId: number): Promise<Job[]> {
+  const res = await fetch(`/api/projects/${projectId}/jobs`);
+  if (!res.ok) throw new Error('Failed to fetch project jobs');
+  return res.json();
+}
+
+// ---- v3 Adapter API ----
+
+export async function fetchAdapters(): Promise<Record<string, unknown>[]> {
+  const res = await fetch('/api/adapters');
+  if (!res.ok) throw new Error('Failed to fetch adapters');
   return res.json();
 }

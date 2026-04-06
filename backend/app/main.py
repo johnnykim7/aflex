@@ -11,6 +11,15 @@ import subprocess
 from typing import Optional
 
 from backend.app.db import get_conn, init_db
+from backend.app.projects import router as projects_router
+from backend.app.workflows import router as workflows_router
+from backend.app.assets import router as assets_router
+from backend.app.jobs import router as jobs_router
+from backend.app.adapters.registry import AdapterRegistry
+from backend.app.adapters.runway_adapter import RunwayAdapter
+from backend.app.adapters.openai_adapter import OpenAIAdapter
+from backend.app.adapters.audio_adapter import AudioAdapter
+from backend.app.adapters.faceswap_adapter import FaceSwapAdapter
 from backend.app.runway import generate_video, get_task_status, download_output
 from backend.app.editing import (
     trim_video, add_text_overlay, concat_videos,
@@ -59,6 +68,11 @@ ALLOWED_EXTENSIONS = {".mp4", ".webm", ".mov", ".avi", ".mkv"}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    # Register model adapters
+    AdapterRegistry.register(RunwayAdapter())
+    AdapterRegistry.register(OpenAIAdapter())
+    AdapterRegistry.register(AudioAdapter())
+    AdapterRegistry.register(FaceSwapAdapter())
     yield
 
 
@@ -70,6 +84,44 @@ if REACT_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(REACT_DIR / "assets")), name="react-assets")
 
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
+
+# ── v3 routers ──
+app.include_router(projects_router)
+app.include_router(workflows_router)
+app.include_router(assets_router)
+app.include_router(jobs_router)
+
+
+# ── Adapter discovery API ──
+
+@app.get("/api/adapters")
+def list_adapters():
+    adapters = AdapterRegistry.list_all()
+    return [
+        {
+            "name": a.name,
+            "supported_types": a.supported_types,
+        }
+        for a in adapters
+    ]
+
+
+@app.get("/api/adapters/{name}")
+def get_adapter(name: str):
+    adapter = AdapterRegistry.get(name)
+    if not adapter:
+        raise HTTPException(status_code=404, detail="Adapter not found")
+    return adapter.get_capabilities()
+
+
+@app.get("/api/artists")
+def list_artists():
+    """List demo artists available for face swap (licensed/consented)."""
+    from backend.app.adapters.faceswap_adapter import DEMO_ARTISTS
+    return [
+        {"id": aid, **info}
+        for aid, info in DEMO_ARTISTS.items()
+    ]
 
 
 def _serve_react_or_legacy(legacy_file: Path):
@@ -569,6 +621,13 @@ class PipelineRequest(BaseModel):
     operations: list[dict]
 
 
+class FaceSwapRequest(BaseModel):
+    filename: str
+    artist_id: str = "artist_01"
+    mode: str = "full"
+    blend: float = 0.85
+
+
 class PublishRequest(BaseModel):
     filename: str
 
@@ -768,6 +827,267 @@ def api_pipeline(req: PipelineRequest):
         return {"filename": result.name}
     except (RuntimeError, ValueError) as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/edit/faceswap")
+def api_faceswap(req: FaceSwapRequest):
+    """Apply face swap (mock) — copies the video with a new name to simulate processing."""
+    filepath = _validate_video_filename(req.filename)
+    from backend.app.adapters.faceswap_adapter import DEMO_ARTISTS
+
+    artist = DEMO_ARTISTS.get(req.artist_id, {})
+    artist_name = artist.get("name", "Unknown")
+
+    import uuid
+    out_name = f"faceswap_{req.artist_id}_{uuid.uuid4().hex[:6]}.mp4"
+    out_path = VIDEO_DIR / out_name
+
+    # Real face swap using InsightFace
+    artist_image_path = BASE_DIR / "data" / "artists" / f"{req.artist_id}.jpg"
+    swap_success = False
+
+    try:
+        from backend.app.faceswap_engine import apply_faceswap_video
+        apply_faceswap_video(
+            video_path=str(filepath),
+            artist_image_path=str(artist_image_path),
+            output_path=str(out_path),
+        )
+        if out_path.exists() and out_path.stat().st_size > 0:
+            swap_success = True
+    except Exception as e:
+        print(f"[faceswap] Real face swap failed: {e}")
+
+    # Fallback: copy with ffmpeg overlay if real swap failed
+    if not swap_success:
+        if FFMPEG_BIN:
+            mode_label = {"full": "FULL SWAP", "expression": "EXPRESSION", "lip_sync": "LIP SYNC"}.get(req.mode, req.mode)
+            vf_filters = (
+                f"eq=brightness=0.06:contrast=1.08:saturation=1.15:gamma=0.95,"
+                f"drawtext=text='AI FACE SWAP - {artist_name}':fontsize=22:fontcolor=white@0.8:"
+                f"x=10:y=10:box=1:boxcolor=red@0.5:boxborderw=6"
+            )
+            try:
+                subprocess.run(
+                    [FFMPEG_BIN, "-y", "-i", str(filepath), "-vf", vf_filters,
+                     "-c:v", "libx264", "-preset", "fast", "-c:a", "copy", str(out_path)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                )
+            except Exception:
+                pass
+        if not out_path.exists():
+            shutil.copy2(str(filepath), str(out_path))
+
+    generate_thumbnail(out_path)
+
+    return {
+        "filename": out_name,
+        "artist_id": req.artist_id,
+        "artist_name": artist_name,
+        "mode": req.mode,
+        "blend": req.blend,
+        "mock": True,
+    }
+
+
+@app.post("/api/seed/samples")
+def seed_sample_data():
+    """Generate sample video content using ffmpeg for demo purposes."""
+    if not FFMPEG_BIN:
+        raise HTTPException(status_code=500, detail="ffmpeg not available")
+
+    # Each sample uses a unique ffmpeg lavfi source for visual variety
+    samples = [
+        {
+            "name": "Ocean_Sunset_4K.mp4", "category": "originals", "duration": 8,
+            "input": "cellauto=s=1280x720:rule=110:rate=24,hue=h=200:s=3,eq=brightness=0.1:contrast=1.3",
+        },
+        {
+            "name": "Neon_City_Night.mp4", "category": "originals", "duration": 6,
+            "input": "mandelbrot=s=1280x720:rate=24:maxiter=120,hue=h=t*30:s=2,eq=brightness=-0.1:contrast=1.5",
+        },
+        {
+            "name": "Abstract_Flow.mp4", "category": "creative", "duration": 5,
+            "input": "life=s=1280x720:rate=24:mold=10:death_color=#ff1f1f:life_color=#ff6b6b,hue=h=t*20:s=3",
+        },
+        {
+            "name": "AI_Portrait_Study.mp4", "category": "creative", "duration": 7,
+            "input": "mandelbrot=s=1280x720:rate=24:start_scale=3:end_scale=0.3:maxiter=200,hue=h=60+t*10:s=2,eq=brightness=0.05",
+        },
+        {
+            "name": "Cinematic_Reel_2024.mp4", "category": "awards", "duration": 10,
+            "input": "cellauto=s=1280x720:rule=30:rate=24,hue=h=30:s=2,eq=brightness=0.15:contrast=1.4:saturation=1.3",
+        },
+        {
+            "name": "Best_Short_Film.mp4", "category": "awards", "duration": 8,
+            "input": "mandelbrot=s=1280x720:rate=24:start_x=-0.7:start_y=0.3:start_scale=0.01:end_scale=0.0001:maxiter=300,hue=h=240+t*5:s=1.5",
+        },
+        {
+            "name": "Fashion_AI_Edit.mp4", "category": "creative", "duration": 5,
+            "input": "life=s=1280x720:rate=24:mold=5:death_color=#4a2a3a:life_color=#ff69b4,hue=h=300+t*15:s=3",
+        },
+        {
+            "name": "Nature_Timelapse.mp4", "category": "originals", "duration": 6,
+            "input": "cellauto=s=1280x720:rule=90:rate=24,hue=h=120+t*8:s=2.5,eq=brightness=0.1:contrast=1.2",
+        },
+    ]
+
+    created = []
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        for s in samples:
+            filepath = VIDEO_DIR / s["name"]
+            if filepath.exists():
+                continue
+            title = s["name"].replace("_", " ").replace(".mp4", "")
+            try:
+                subprocess.run(
+                    [
+                        FFMPEG_BIN, "-y",
+                        "-f", "lavfi",
+                        "-i", f"{s['input']}",
+                        "-f", "lavfi",
+                        "-i", f"sine=frequency=220:duration={s['duration']}:sample_rate=44100",
+                        "-t", str(s["duration"]),
+                        "-vf", (
+                            f"drawtext=text='{title}':fontsize=56:fontcolor=white@0.9:"
+                            f"x=(w-text_w)/2:y=(h-text_h)/2:"
+                            f"borderw=3:bordercolor=black@0.6,"
+                            f"drawtext=text='AFLIX':fontsize=20:fontcolor=white@0.3:"
+                            f"x=w-text_w-20:y=h-40,"
+                            f"format=yuv420p"
+                        ),
+                        "-c:v", "libx264", "-preset", "fast",
+                        "-c:a", "aac", "-b:a", "96k",
+                        str(filepath),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=60,
+                )
+            except Exception as e:
+                print(f"[seed] Failed to create {s['name']}: {e}")
+                continue
+
+            if not filepath.exists():
+                continue
+
+            generate_thumbnail(filepath)
+            duration = get_video_duration_seconds(filepath)
+            hls_stem = generate_hls(filepath)
+
+            cur.execute(
+                "INSERT INTO videos (filename, path, category, duration, hls_path) VALUES (?, ?, ?, ?, ?)",
+                (s["name"], str(filepath), s["category"], duration, hls_stem),
+            )
+            created.append(s["name"])
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"created": created, "total": len(created)}
+
+
+@app.post("/api/seed/projects")
+def seed_sample_projects():
+    """Create sample projects with workflow data for demo."""
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+
+        # Check if sample projects already exist
+        cur.execute("SELECT COUNT(*) as cnt FROM projects WHERE title LIKE '%[SAMPLE]%'")
+        if cur.fetchone()["cnt"] > 0:
+            return {"message": "Sample projects already exist"}
+
+        sample_projects = [
+            {
+                "title": "[SAMPLE] AI 뮤직비디오 제작",
+                "description": "Runway AI로 생성한 영상에 딥페이크를 적용하고 편집하여 뮤직비디오를 완성하는 워크플로우",
+                "workflow": {
+                    "nodes": [
+                        {"id": "n1", "type": "text_input", "position": {"x": 50, "y": 200}, "data": {"label": "프롬프트 입력", "value": "A K-pop idol performing on a neon-lit stage with dynamic camera movement"}},
+                        {"id": "n2", "type": "text_to_video", "position": {"x": 350, "y": 150}, "data": {"label": "Runway 영상 생성", "params": {"duration": 10, "ratio": "16:9"}}},
+                        {"id": "n3", "type": "face_swap", "position": {"x": 650, "y": 150}, "data": {"label": "딥페이크 적용", "params": {"artist_id": "artist_01", "mode": "full", "blend": 0.9}}},
+                        {"id": "n4", "type": "trim", "position": {"x": 950, "y": 100}, "data": {"label": "트리밍", "params": {"start": 1, "end": 8}}},
+                        {"id": "n5", "type": "preview", "position": {"x": 1250, "y": 150}, "data": {"label": "미리보기"}},
+                        {"id": "n6", "type": "export", "position": {"x": 1250, "y": 300}, "data": {"label": "내보내기", "params": {"format": "mp4", "quality": "high"}}},
+                    ],
+                    "edges": [
+                        {"id": "e1-2", "source": "n1", "target": "n2"},
+                        {"id": "e2-3", "source": "n2", "target": "n3"},
+                        {"id": "e3-4", "source": "n3", "target": "n4"},
+                        {"id": "e4-5", "source": "n4", "target": "n5"},
+                        {"id": "e4-6", "source": "n4", "target": "n6"},
+                    ],
+                },
+            },
+            {
+                "title": "[SAMPLE] 광고 영상 자동화",
+                "description": "텍스트 프롬프트로 제품 광고 영상을 생성하고 자막, 필터, BGM을 추가하는 파이프라인",
+                "workflow": {
+                    "nodes": [
+                        {"id": "n1", "type": "text_input", "position": {"x": 50, "y": 150}, "data": {"label": "광고 카피", "value": "Luxury perfume bottle on marble surface with golden light"}},
+                        {"id": "n2", "type": "text_to_video", "position": {"x": 350, "y": 100}, "data": {"label": "영상 생성", "params": {"duration": 5, "ratio": "9:16"}}},
+                        {"id": "n3", "type": "text_to_audio", "position": {"x": 350, "y": 300}, "data": {"label": "BGM 생성", "params": {"duration": 10, "style": "ambient"}}},
+                        {"id": "n4", "type": "merge", "position": {"x": 650, "y": 200}, "data": {"label": "영상+BGM 합성"}},
+                        {"id": "n5", "type": "export", "position": {"x": 950, "y": 200}, "data": {"label": "내보내기", "params": {"format": "mp4", "quality": "high"}}},
+                    ],
+                    "edges": [
+                        {"id": "e1-2", "source": "n1", "target": "n2"},
+                        {"id": "e2-4", "source": "n2", "target": "n4"},
+                        {"id": "e3-4", "source": "n3", "target": "n4"},
+                        {"id": "e4-5", "source": "n4", "target": "n5"},
+                    ],
+                },
+            },
+            {
+                "title": "[SAMPLE] 연예인 콘텐츠 시리즈",
+                "description": "AI 생성 연예인 이미지로 시리즈 콘텐츠를 제작하는 배치 워크플로우",
+                "workflow": {
+                    "nodes": [
+                        {"id": "n1", "type": "image_upload", "position": {"x": 50, "y": 100}, "data": {"label": "연예인 이미지"}},
+                        {"id": "n2", "type": "text_input", "position": {"x": 50, "y": 300}, "data": {"label": "시나리오", "value": "A celebrity walking down the red carpet at a film festival"}},
+                        {"id": "n3", "type": "text_to_video", "position": {"x": 350, "y": 200}, "data": {"label": "영상 생성 A", "params": {"duration": 5, "ratio": "16:9"}}},
+                        {"id": "n4", "type": "face_swap", "position": {"x": 650, "y": 200}, "data": {"label": "얼굴 교체", "params": {"artist_id": "artist_03", "mode": "full", "blend": 0.85}}},
+                        {"id": "n5", "type": "text_to_video", "position": {"x": 350, "y": 400}, "data": {"label": "영상 생성 B", "params": {"duration": 5, "ratio": "16:9"}}},
+                        {"id": "n6", "type": "face_swap", "position": {"x": 650, "y": 400}, "data": {"label": "얼굴 교체 B", "params": {"artist_id": "artist_03", "mode": "expression", "blend": 0.85}}},
+                        {"id": "n7", "type": "merge", "position": {"x": 950, "y": 300}, "data": {"label": "시리즈 결합"}},
+                        {"id": "n8", "type": "preview", "position": {"x": 1250, "y": 300}, "data": {"label": "미리보기"}},
+                    ],
+                    "edges": [
+                        {"id": "e1-3", "source": "n1", "target": "n3"},
+                        {"id": "e2-3", "source": "n2", "target": "n3"},
+                        {"id": "e3-4", "source": "n3", "target": "n4"},
+                        {"id": "e2-5", "source": "n2", "target": "n5"},
+                        {"id": "e5-6", "source": "n5", "target": "n6"},
+                        {"id": "e4-7", "source": "n4", "target": "n7"},
+                        {"id": "e6-7", "source": "n6", "target": "n7"},
+                        {"id": "e7-8", "source": "n7", "target": "n8"},
+                    ],
+                },
+            },
+        ]
+
+        import json
+        for sp in sample_projects:
+            cur.execute(
+                "INSERT INTO projects (title, description) VALUES (?, ?)",
+                (sp["title"], sp["description"]),
+            )
+            project_id = cur.lastrowid
+            cur.execute(
+                "INSERT INTO workflows (project_id, data) VALUES (?, ?)",
+                (project_id, json.dumps(sp["workflow"])),
+            )
+
+        conn.commit()
+        return {"created": len(sample_projects)}
+    finally:
+        conn.close()
 
 
 @app.post("/api/edit/publish")
