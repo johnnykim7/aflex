@@ -18,10 +18,15 @@ import {
   editBoomerang,
   getVideoInfo,
   publishToCreative,
+  faceSwap,
+  fetchArtists,
+  fetchVideos,
   type VideoInfo,
+  type DemoArtist,
 } from '../lib/api';
+import { type Video } from '../lib/utils';
 
-type Step = 'generate' | 'edit' | 'publish';
+type Step = 'generate' | 'faceswap' | 'edit' | 'publish';
 type EditTab = 'trim' | 'speed' | 'filters' | 'color' | 'text' | 'transform' | 'audio' | 'effects' | 'concat';
 
 interface EditHistoryEntry {
@@ -42,6 +47,10 @@ export default function Studio() {
   const [genProgress, setGenProgress] = useState(0);
   const [generatedClips, setGeneratedClips] = useState<string[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // ---- Existing videos ----
+  const [existingVideos, setExistingVideos] = useState<Video[]>([]);
+  const [showExisting, setShowExisting] = useState(false);
 
   // ---- Edit state ----
   const [selectedClip, setSelectedClip] = useState<string | null>(null);
@@ -97,6 +106,15 @@ export default function Studio() {
   // Concat
   const [concatTransition, setConcatTransition] = useState('none');
 
+  // ---- Face Swap state ----
+  const [artists, setArtists] = useState<DemoArtist[]>([]);
+  const [selectedArtist, setSelectedArtist] = useState<string>('artist_01');
+  const [swapMode, setSwapMode] = useState<string>('full');
+  const [swapBlend, setSwapBlend] = useState(0.85);
+  const [swapping, setSwapping] = useState(false);
+  const [swapStatus, setSwapStatus] = useState('');
+  const [swapProgress, setSwapProgress] = useState(0);
+
   // ---- Publish state ----
   const [publishing, setPublishing] = useState(false);
   const [publishResult, setPublishResult] = useState<string | null>(null);
@@ -105,6 +123,11 @@ export default function Studio() {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
+  }, []);
+
+  useEffect(() => {
+    fetchArtists().then(setArtists).catch(() => {});
+    fetchVideos().then(setExistingVideos).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -259,6 +282,44 @@ export default function Studio() {
     setEditStatus('편집 실행 취소');
   };
 
+  const handleFaceSwap = async () => {
+    if (!selectedClip) return;
+    setSwapping(true);
+    setSwapStatus('얼굴 분석 중...');
+    setSwapProgress(10);
+
+    // Simulate processing stages for demo effect
+    const stages = [
+      { msg: '얼굴 랜드마크 검출 중...', pct: 25 },
+      { msg: '아티스트 얼굴 매핑 중...', pct: 50 },
+      { msg: 'Face Swap 블렌딩 적용 중...', pct: 75 },
+    ];
+
+    for (const stage of stages) {
+      await new Promise((r) => setTimeout(r, 800));
+      setSwapStatus(stage.msg);
+      setSwapProgress(stage.pct);
+    }
+
+    try {
+      const result = await faceSwap({
+        filename: selectedClip,
+        artist_id: selectedArtist,
+        mode: swapMode,
+        blend: swapBlend,
+      });
+      setSwapProgress(100);
+      setSwapStatus(`Face Swap 완료: ${result.artist_name} (${result.mode})`);
+      setGeneratedClips((prev) => [...prev, result.filename]);
+      setSelectedClip(result.filename);
+    } catch (err: any) {
+      setSwapStatus(`Face Swap 실패: ${err.message}`);
+      setSwapProgress(0);
+    } finally {
+      setSwapping(false);
+    }
+  };
+
   const handlePublish = async () => {
     if (!selectedClip) return;
     setPublishing(true);
@@ -275,8 +336,9 @@ export default function Studio() {
 
   const steps: { key: Step; label: string }[] = [
     { key: 'generate', label: '1. AI 생성' },
-    { key: 'edit', label: '2. 에디팅' },
-    { key: 'publish', label: '3. 퍼블리시' },
+    { key: 'faceswap', label: '2. 딥페이크' },
+    { key: 'edit', label: '3. 에디팅' },
+    { key: 'publish', label: '4. 퍼블리시' },
   ];
 
   const editTabs: { key: EditTab; label: string; icon: string }[] = [
@@ -308,10 +370,10 @@ export default function Studio() {
     { key: 'vignette', label: '비네팅', color: '#7a5c5c' },
   ];
 
+  const stepOrder: Step[] = ['generate', 'faceswap', 'edit', 'publish'];
   const getStepClass = (s: Step) => {
     if (s === step) return 'studio-step active';
-    if ((s === 'generate' && (step === 'edit' || step === 'publish')) || (s === 'edit' && step === 'publish'))
-      return 'studio-step done';
+    if (stepOrder.indexOf(s) < stepOrder.indexOf(step)) return 'studio-step done';
     return 'studio-step';
   };
 
@@ -381,6 +443,42 @@ export default function Studio() {
               {genStatus && <div className="studio-status">{genStatus}</div>}
             </div>
 
+            {/* Load existing videos */}
+            <div className="studio-section">
+              <div
+                className="studio-section-title"
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
+                onClick={() => setShowExisting(!showExisting)}
+              >
+                <span style={{ fontSize: 12, transition: 'transform 0.2s', transform: showExisting ? 'rotate(90deg)' : 'rotate(0)' }}>&#9654;</span>
+                기존 영상 불러오기 ({existingVideos.length})
+              </div>
+              {showExisting && (
+                <div className="studio-clips" style={{ marginTop: 12 }}>
+                  {existingVideos.length === 0 && (
+                    <div style={{ color: 'var(--muted2)', fontSize: 14 }}>업로드된 영상이 없습니다.</div>
+                  )}
+                  {existingVideos.map((v) => (
+                    <div
+                      key={v.id}
+                      className={`studio-clip ${generatedClips.includes(v.filename) ? 'selected' : ''}`}
+                      onClick={() => {
+                        if (!generatedClips.includes(v.filename)) {
+                          setGeneratedClips((prev) => [...prev, v.filename]);
+                        }
+                        setSelectedClip(v.filename);
+                      }}
+                    >
+                      <div className="studio-clip-thumb">
+                        <video src={`/media/videos/${encodeURIComponent(v.filename)}`} muted preload="metadata" />
+                      </div>
+                      <div className="studio-clip-info">{v.filename}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {generatedClips.length > 0 && (
               <div className="studio-section">
                 <div className="studio-section-title">생성된 클립 ({generatedClips.length})</div>
@@ -396,15 +494,117 @@ export default function Studio() {
                   ))}
                 </div>
                 <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
-                  <button className="studio-btn primary" onClick={() => setStep('edit')}>다음: 에디팅 &rarr;</button>
-                  <button className="studio-btn secondary" onClick={() => setStep('publish')}>바로 퍼블리시 &rarr;</button>
+                  <button className="studio-btn primary" onClick={() => setStep('faceswap')}>다음: 딥페이크 &rarr;</button>
+                  <button className="studio-btn secondary" onClick={() => setStep('edit')}>에디팅으로 건너뛰기 &rarr;</button>
                 </div>
               </div>
             )}
           </div>
         )}
 
-        {/* Step 2: Advanced Edit */}
+        {/* Step 2: Face Swap (Deepfake) */}
+        {step === 'faceswap' && (
+          <div>
+            <div className="studio-section">
+              <div className="studio-section-title">AI Face Swap (딥페이크)</div>
+              <p style={{ color: 'var(--muted2)', fontSize: 14, marginBottom: 16 }}>
+                AI 생성 연예인 이미지를 영상의 얼굴에 합성합니다. 아티스트를 선택하고 모드를 설정하세요.
+              </p>
+
+              {/* Preview */}
+              {selectedClip ? (
+                <div className="studio-preview" style={{ marginBottom: 20 }}>
+                  <video key={`faceswap-${selectedClip}`} src={`/media/videos/${encodeURIComponent(selectedClip)}`} controls playsInline autoPlay />
+                </div>
+              ) : (
+                <div style={{ color: 'var(--muted2)', padding: '20px 0' }}>
+                  먼저 영상을 생성해주세요.
+                  <div style={{ marginTop: 12 }}>
+                    <button className="studio-btn secondary" onClick={() => setStep('generate')}>&larr; 생성으로</button>
+                  </div>
+                </div>
+              )}
+
+              {selectedClip && (
+                <>
+                  {/* Artist Selection */}
+                  <div className="studio-field">
+                    <label className="studio-label">아티스트 선택</label>
+                    <div className="faceswap-artist-grid">
+                      {artists.map((artist) => (
+                        <div
+                          key={artist.id}
+                          className={`faceswap-artist-card ${selectedArtist === artist.id ? 'selected' : ''}`}
+                          onClick={() => setSelectedArtist(artist.id)}
+                        >
+                          {artist.image ? (
+                            <img
+                              className="faceswap-artist-avatar"
+                              src={artist.image}
+                              alt={artist.name}
+                              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                            />
+                          ) : (
+                            <div className="faceswap-artist-avatar">
+                              {artist.name.charAt(0)}
+                            </div>
+                          )}
+                          <div className="faceswap-artist-info">
+                            <div className="faceswap-artist-name">{artist.name}</div>
+                            <div className="faceswap-artist-style">{artist.style} · {artist.gender === 'F' ? 'Female' : 'Male'}</div>
+                          </div>
+                          {selectedArtist === artist.id && (
+                            <div className="faceswap-artist-check">✓</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Mode Selection */}
+                  <div className="studio-row" style={{ gap: 16, marginBottom: 16 }}>
+                    <div className="studio-field" style={{ marginBottom: 0 }}>
+                      <label className="studio-label">모드</label>
+                      <select className="studio-select" value={swapMode} onChange={(e) => setSwapMode(e.target.value)}>
+                        <option value="full">Full Face Swap (전체 교체)</option>
+                        <option value="expression">Expression Transfer (표정 전이)</option>
+                        <option value="lip_sync">Lip Sync (립싱크)</option>
+                      </select>
+                    </div>
+                    <div className="studio-field" style={{ marginBottom: 0, flex: 1 }}>
+                      <label className="studio-label">블렌딩 강도: {swapBlend.toFixed(2)}</label>
+                      <input type="range" className="edit-slider" min={0.3} max={1.0} step={0.05}
+                        value={swapBlend} onChange={(e) => setSwapBlend(Number(e.target.value))} />
+                    </div>
+                  </div>
+
+                  {/* Apply button */}
+                  <button className="studio-btn primary" disabled={swapping} onClick={handleFaceSwap}
+                    style={{ width: '100%', padding: '12px', fontSize: 15 }}>
+                    {swapping ? 'Face Swap 처리 중...' : `${artists.find(a => a.id === selectedArtist)?.name || ''} 얼굴 적용`}
+                  </button>
+
+                  {/* Progress */}
+                  {swapProgress > 0 && (
+                    <div className="studio-progress" style={{ marginTop: 12 }}>
+                      <div className="studio-progress-fill" style={{ width: `${swapProgress}%` }} />
+                    </div>
+                  )}
+                  {swapStatus && <div className="studio-status" style={{ marginTop: 8 }}>{swapStatus}</div>}
+
+                  {/* Navigation */}
+                  <div style={{ marginTop: 20, display: 'flex', gap: 10 }}>
+                    <button className="studio-btn secondary" onClick={() => setStep('generate')}>&larr; 생성으로</button>
+                    <button className="studio-btn primary" onClick={() => setStep('edit')}>다음: 에디팅 &rarr;</button>
+                    <button className="studio-btn secondary" onClick={() => setStep('edit')}>딥페이크 건너뛰기</button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Advanced Edit */}
         {step === 'edit' && (
           <div className="edit-workspace">
             <div className="edit-top">
@@ -733,7 +933,7 @@ export default function Studio() {
             {editStatus && <div className="studio-status" style={{ padding: '8px 4px' }}>{editStatus}</div>}
 
             <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
-              <button className="studio-btn secondary" onClick={() => setStep('generate')}>&larr; 생성으로</button>
+              <button className="studio-btn secondary" onClick={() => setStep('faceswap')}>&larr; 딥페이크로</button>
               <button className="studio-btn primary" disabled={!selectedClip} onClick={() => setStep('publish')}>
                 다음: 퍼블리시 &rarr;
               </button>
